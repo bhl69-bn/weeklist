@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Weeklist</string>
+    <string name="title_activity_main">Weeklist</string>
+    <string name="package_name">app.weeklist.todo</string>
+    <string name="custom_url_scheme">app.weeklist.todo</string>
+</resources>

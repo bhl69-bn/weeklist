@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local-only copies of the previous app, kept out of the public repo
+archive/
+buy-it-app/
+
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+*.iml
+
+# Signing material — never commit these
+android/key.properties
+*.jks
+*.keystore
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.log
+.vscode/

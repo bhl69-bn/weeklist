@@ -1,0 +1,6 @@
+{
+  "appId": "app.weeklist.todo",
+  "appName": "Weeklist",
+  "webDir": "dist",
+  "backgroundColor": "#ffffff"
+}
