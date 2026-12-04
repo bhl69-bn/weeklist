@@ -42,8 +42,9 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 - **Progress** — per-day counts and a thin week-progress bar.
 - **Light and dark** — follows the system on first run, then remembers your
   choice.
-- **Offline first** — the Android app bundles the whole UI; the web version is
-  installable as a PWA.
+- **Offline first** — the Android app bundles the whole UI; the web version
+  installs a service worker, so it keeps working with no connection after the
+  first visit and can be added to your home screen as a PWA.
 - **Keyboard shortcuts** — `N` new task, `T` today, `[` previous week,
   `]` next week.
 
@@ -60,6 +61,11 @@ Open the URL Vite prints (usually http://localhost:5173).
 npm run build     # static build in dist/
 npm run preview   # serve the production build
 ```
+
+The production build includes a service worker (`dist/sw.js`). Open the preview
+once, then stop the server or go offline and reload — the app still opens and
+your tasks are still there. On Android Chrome you can also use **Install app**
+to add the web version to your home screen.
 
 ## Build the Android app
 
@@ -129,6 +135,10 @@ In the repository, open **Settings → Secrets and variables → Actions** and a
 Without these, branch builds still produce an installable APK signed with a
 throwaway debug key, but tag builds fail on purpose — debug-signed releases
 cannot update each other.
+
+To grab a test APK before setting up signing, open **Actions → Android APK →
+Run workflow** and download the `weeklist-<sha>.apk` artifact from the run.
+That build is signed with a temporary debug key, so use it for testing only.
 
 ### 3. Publish
 
