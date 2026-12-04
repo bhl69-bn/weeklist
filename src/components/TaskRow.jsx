@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { PencilSimple, X } from "@phosphor-icons/react";
+import { formatTaskOrigin } from "../lib/dates";
 
 export default function TaskRow({ task, onToggle, onDelete, onRename }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(task.title);
   const inputRef = useRef(null);
   const skipBlurRef = useRef(false);
+  const carriedFrom = task.origin ? formatTaskOrigin(task.origin) : null;
 
   useEffect(() => {
     if (!editing) return;
@@ -52,31 +54,42 @@ export default function TaskRow({ task, onToggle, onDelete, onRename }) {
         </svg>
       </button>
 
-      {editing ? (
-        <input
-          ref={inputRef}
-          className="task-edit"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commit();
-            }
-            if (event.key === "Escape") {
-              event.preventDefault();
-              cancel();
-            }
-          }}
-          maxLength={160}
-          aria-label="Task name"
-        />
-      ) : (
-        <span className="task-title" onClick={onToggle}>
-          {task.title}
-        </span>
-      )}
+      <div className="task-main">
+        {editing ? (
+          <input
+            ref={inputRef}
+            className="task-edit"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commit();
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                cancel();
+              }
+            }}
+            maxLength={160}
+            aria-label="Task name"
+          />
+        ) : (
+          <span className="task-title" onClick={onToggle}>
+            {task.title}
+          </span>
+        )}
+
+        {!editing && carriedFrom && (
+          <span
+            className="task-origin"
+            title={`Carried over from ${carriedFrom}`}
+          >
+            From {carriedFrom}
+          </span>
+        )}
+      </div>
 
       {!editing && (
         <span className="task-actions">

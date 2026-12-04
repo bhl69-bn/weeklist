@@ -9,6 +9,7 @@ import {
   getWeekDays,
   isoDate,
   parseISODate,
+  rolloverTasks,
 } from "./lib/dates";
 
 const TASKS_KEY = "weeklist.tasks.v1";
@@ -82,6 +83,25 @@ export default function App() {
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  // A task that was not completed moves to the next day until it reaches
+  // today. Runs on load, at midnight, and when the app comes back to focus.
+  useEffect(() => {
+    setTasks((current) => rolloverTasks(current, todayIso));
+  }, [todayIso, setTasks]);
+
+  useEffect(() => {
+    function refreshNow() {
+      if (!document.hidden) setNow(new Date());
+    }
+
+    document.addEventListener("visibilitychange", refreshNow);
+    window.addEventListener("focus", refreshNow);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshNow);
+      window.removeEventListener("focus", refreshNow);
+    };
   }, []);
 
   useEffect(() => {

@@ -170,9 +170,63 @@ export function createTaskId() {
   return `task-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+/** "Sat, Dec 5" — used for the "From ..." label on carried tasks. */
+export function formatTaskOrigin(iso, now = new Date()) {
+  const date = parseISODate(iso);
+  const weekday = WEEKDAY_NAMES[(date.getDay() + 6) % 7];
+  const shortDay = `${weekday[0]}${weekday.slice(1, 3).toLowerCase()}`;
+  const year =
+    date.getFullYear() === now.getFullYear() ? "" : `, ${date.getFullYear()}`;
+
+  return `${shortDay}, ${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}${year}`;
+}
+
+/**
+ * Move every unfinished task from a past day to the following day, repeating
+ * until it reaches today. Completed tasks stay on the day they were finished.
+ * The first day a task was carried from is stored as `origin`.
+ */
+export function rolloverTasks(tasks, todayIso) {
+  const pastKeys = Object.keys(tasks)
+    .filter((key) => key < todayIso)
+    .sort();
+
+  if (pastKeys.length === 0) return tasks;
+
+  const today = parseISODate(todayIso);
+  const next = { ...tasks };
+  let cursor = parseISODate(pastKeys[0]);
+  let changed = false;
+
+  while (cursor < today) {
+    const dateKey = isoDate(cursor);
+    const list = next[dateKey] ?? [];
+    const carried = list.filter((task) => !task.done);
+
+    if (carried.length > 0) {
+      const targetKey = isoDate(addDays(cursor, 1));
+      const remaining = list.filter((task) => task.done);
+
+      if (remaining.length > 0) next[dateKey] = remaining;
+      else delete next[dateKey];
+
+      next[targetKey] = [
+        ...(next[targetKey] ?? []),
+        ...carried.map((task) => ({ ...task, origin: task.origin ?? dateKey })),
+      ];
+      changed = true;
+    }
+
+    cursor = addDays(cursor, 1);
+  }
+
+  return changed ? next : tasks;
+}
+
 /** First-run sample week, mirroring the reference template. */
 export function createSeedTasks(now = new Date()) {
   const days = getWeekDays(0, now);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const seeded = {};
 
   days.forEach((day, index) => {
@@ -180,7 +234,9 @@ export function createSeedTasks(now = new Date()) {
     seeded[isoDate(day)] = (SEED_TASKS[name] ?? []).map((task, taskIndex) => ({
       id: `seed-${index}-${taskIndex}`,
       title: task.title,
-      done: Boolean(task.done),
+      // Sample tasks in the past are shown as already done so they do not
+      // all pile up on today when the app opens for the first time.
+      done: Boolean(task.done) || day < today,
     }));
   });
 

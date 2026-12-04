@@ -37,6 +37,9 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 - **One day at a time** — tap a day header to expand it; tap again to collapse.
 - **Tasks** — add, complete, rename, delete, or clear the whole day. Every
   destructive action can be undone from the toast.
+- **Automatic carry-over** — anything left unfinished moves to the next day
+  until you complete it. Carried tasks keep a small `From Sat, Dec 5` label
+  showing the day they started, so nothing silently disappears.
 - **Live details** — today's time updates while the app is open; other days show
   "Tomorrow", "Yesterday", or how far away they are.
 - **Progress** — per-day counts and a thin week-progress bar.
@@ -156,7 +159,9 @@ attaches it. Anyone can then download it from the Releases page.
 
 Tasks and preferences are stored in `localStorage` on your device:
 
-- `weeklist.tasks.v1` — tasks keyed by local date (`YYYY-MM-DD`)
+- `weeklist.tasks.v1` — tasks keyed by local date (`YYYY-MM-DD`); a task is
+  `{ id, title, done, origin? }`, where `origin` is added when it is carried
+  over from an earlier day
 - `weeklist.theme.v1` — `"light"` or `"dark"`
 
 Nothing is uploaded anywhere. There are no analytics, ads, or network requests
