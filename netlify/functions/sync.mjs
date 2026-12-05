@@ -1,4 +1,4 @@
-import { getStore } from "@netlify/blobs";
+import { connectLambda, getStore } from "@netlify/blobs";
 
 /**
  * Tiny encrypted-sync relay.
@@ -146,6 +146,10 @@ export function createHandler(store) {
 let defaultStore;
 
 export const handler = (event) => {
+  // Classic (Lambda-compatible) functions do not receive the Blobs context
+  // automatically, so it has to be read from the invocation before getStore().
+  connectLambda(event);
+
   if (!defaultStore) defaultStore = getStore({ name: STORE_NAME });
   return createHandler(defaultStore)(event);
 };

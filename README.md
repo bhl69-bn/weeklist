@@ -89,6 +89,9 @@ site is hosted on Netlify.
 - The app stays local-first. Offline edits are kept and pushed when the device
   reconnects. A device that was away catches up on reconnect or when the tab
   regains focus.
+- Changes usually reach the other device within a few seconds. Netlify's blob
+  storage is eventually consistent, so in rare cases a device can take up to a
+  minute to catch up; it retries automatically and nothing is lost.
 
 <p align="center">
   <img src="docs/screenshot-sync.png" width="300" alt="The Weeklist sync panel, showing a code and an invite link" />
