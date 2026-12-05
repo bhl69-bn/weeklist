@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LockSimple } from "@phosphor-icons/react";
+import {
+  ArrowsClockwise,
+  CloudCheck,
+  CloudSlash,
+  LockSimple,
+} from "@phosphor-icons/react";
 import DaySection from "./components/DaySection";
+import SyncPanel from "./components/SyncPanel";
 import TopBar from "./components/TopBar";
 import Toast from "./components/Toast";
 import {
@@ -11,10 +17,22 @@ import {
   parseISODate,
   rolloverTasks,
 } from "./lib/dates";
+import { defaultServer, readSyncLink, SYNC_KEY } from "./lib/sync";
+import { nextStamp, normalizeTasks, visibleTasks } from "./lib/tasks";
+import { useSync } from "./lib/useSync";
 
 const TASKS_KEY = "weeklist.tasks.v1";
 const THEME_KEY = "weeklist.theme.v1";
 const UNDO_TIMEOUT = 6000;
+
+const SYNC_LABEL = {
+  off: "Saved on this device",
+  idle: "Sync on",
+  syncing: "Syncing…",
+  synced: "Synced",
+  offline: "Offline",
+  error: "Sync issue",
+};
 
 function useStoredState(key, initialValue) {
   const [value, setValue] = useState(() => {
@@ -44,6 +62,8 @@ function prefersReducedMotion() {
 
 export default function App() {
   const [tasks, setTasks] = useStoredState(TASKS_KEY, () => createSeedTasks());
+  const [syncConfig, setSyncConfig] = useStoredState(SYNC_KEY, null);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [theme, setTheme] = useStoredState(THEME_KEY, () =>
     window.matchMedia?.("(prefers-color-scheme: dark)").matches
       ? "dark"
@@ -53,6 +73,9 @@ export default function App() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [expanded, setExpanded] = useState(() => isoDate(new Date()));
   const [undo, setUndo] = useState(null);
+  const sync = useSync(tasks, setTasks, syncConfig);
+
+  const visible = useMemo(() => visibleTasks(tasks), [tasks]);
 
   const todayIso = isoDate(now);
   const days = useMemo(
@@ -64,13 +87,34 @@ export default function App() {
     let done = 0;
     let total = 0;
     for (const day of days) {
-      for (const task of tasks[isoDate(day)] ?? []) {
+      for (const task of visible[isoDate(day)] ?? []) {
         total += 1;
         if (task.done) done += 1;
       }
     }
     return { done, total };
-  }, [days, tasks]);
+  }, [days, visible]);
+
+  // Bring older saved data up to the shape sync expects, without touching
+  // anything when it already is.
+  useEffect(() => {
+    setTasks((current) => {
+      const normalized = normalizeTasks(current);
+      return normalized === current ? current : normalized;
+    });
+  }, [setTasks]);
+
+  // A `#sync=CODE` invite link connects this device automatically.
+  useEffect(() => {
+    const code = readSyncLink();
+    if (!code) return;
+
+    const server = defaultServer();
+    setSyncOpen(true);
+    // The Android app has no default server, so the panel asks for one instead
+    // of saving a config that could never reach the relay.
+    if (server) setSyncConfig({ server, code });
+  }, [setSyncConfig]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -214,7 +258,12 @@ export default function App() {
       ...current,
       [dateKey]: [
         ...(current[dateKey] ?? []),
-        { id: createTaskId(), title: cleanTitle, done: false },
+        {
+          id: createTaskId(),
+          title: cleanTitle,
+          done: false,
+          updatedAt: nextStamp(),
+        },
       ],
     }));
   }, [setTasks]);
@@ -223,7 +272,9 @@ export default function App() {
     setTasks((current) => ({
       ...current,
       [dateKey]: (current[dateKey] ?? []).map((task) =>
-        task.id === id ? { ...task, done: !task.done } : task,
+        task.id === id
+          ? { ...task, done: !task.done, updatedAt: nextStamp() }
+          : task,
       ),
     }));
   }, [setTasks]);
@@ -234,16 +285,20 @@ export default function App() {
     setTasks((current) => ({
       ...current,
       [dateKey]: (current[dateKey] ?? []).map((task) =>
-        task.id === id ? { ...task, title: cleanTitle } : task,
+        task.id === id
+          ? { ...task, title: cleanTitle, updatedAt: nextStamp() }
+          : task,
       ),
     }));
   }, [setTasks]);
 
   const deleteTask = useCallback((dateKey, task) => {
-    const list = tasks[dateKey] ?? [];
+    const list = (tasks[dateKey] ?? []).filter((item) => !item.deleted);
     const index = list.findIndex((item) => item.id === task.id);
     if (index === -1) return;
 
+    // Deleting leaves a tombstone so the removal also reaches other devices.
+    const stamp = nextStamp();
     setUndo({
       kind: "delete",
       dateKey,
@@ -253,17 +308,22 @@ export default function App() {
     });
     setTasks((current) => ({
       ...current,
-      [dateKey]: (current[dateKey] ?? []).filter((item) => item.id !== task.id),
+      [dateKey]: (current[dateKey] ?? []).map((item) =>
+        item.id === task.id
+          ? { ...item, deleted: true, updatedAt: stamp }
+          : item,
+      ),
     }));
   }, [tasks, setTasks]);
 
   const clearCompleted = useCallback((dateKey) => {
-    const list = tasks[dateKey] ?? [];
+    const list = (tasks[dateKey] ?? []).filter((item) => !item.deleted);
     const cleared = list
       .map((task, index) => ({ task, index }))
       .filter(({ task }) => task.done);
     if (cleared.length === 0) return;
 
+    const stamp = nextStamp();
     setUndo({
       kind: "restore",
       dateKey,
@@ -272,40 +332,62 @@ export default function App() {
     });
     setTasks((current) => ({
       ...current,
-      [dateKey]: (current[dateKey] ?? []).filter((task) => !task.done),
+      [dateKey]: (current[dateKey] ?? []).map((task) =>
+        task.done && !task.deleted
+          ? { ...task, deleted: true, updatedAt: stamp }
+          : task,
+      ),
     }));
   }, [tasks, setTasks]);
 
   const clearDay = useCallback((dateKey) => {
-    const list = tasks[dateKey] ?? [];
+    const list = (tasks[dateKey] ?? []).filter((item) => !item.deleted);
     if (list.length === 0) return;
 
+    const stamp = nextStamp();
     setUndo({
       kind: "restore",
       dateKey,
       items: list.map((task, index) => ({ task, index })),
       message: `Cleared all ${list.length} ${list.length === 1 ? "task" : "tasks"}`,
     });
-    setTasks((current) => ({ ...current, [dateKey]: [] }));
+    setTasks((current) => ({
+      ...current,
+      [dateKey]: (current[dateKey] ?? []).map((task) =>
+        task.deleted ? task : { ...task, deleted: true, updatedAt: stamp },
+      ),
+    }));
   }, [tasks, setTasks]);
 
   const applyUndo = useCallback(() => {
     if (!undo) return;
 
+    const stamp = nextStamp();
     setTasks((current) => {
       const next = [...(current[undo.dateKey] ?? [])];
+      const restored =
+        undo.kind === "delete"
+          ? [{ task: undo.task, index: undo.index }]
+          : undo.items;
+      const ids = new Set(restored.map(({ task }) => task.id));
 
-      if (undo.kind === "delete") {
-        if (!next.some((task) => task.id === undo.task.id)) {
-          next.splice(Math.min(undo.index, next.length), 0, undo.task);
+      // Undo in place so the task returns to its old position.
+      for (let index = 0; index < next.length; index += 1) {
+        if (ids.has(next[index].id)) {
+          next[index] = { ...next[index], deleted: false, updatedAt: stamp };
         }
-      } else {
-        for (const { task, index } of [...undo.items].sort(
-          (a, b) => a.index - b.index,
-        )) {
-          if (!next.some((item) => item.id === task.id)) {
-            next.splice(Math.min(index, next.length), 0, task);
-          }
+      }
+
+      const present = new Set(next.map((task) => task.id));
+      for (const { task, index } of [...restored].sort(
+        (a, b) => a.index - b.index,
+      )) {
+        if (!present.has(task.id)) {
+          next.splice(Math.min(index, next.length), 0, {
+            ...task,
+            deleted: false,
+            updatedAt: stamp,
+          });
         }
       }
 
@@ -339,7 +421,7 @@ export default function App() {
               <DaySection
                 key={dateKey}
                 day={day}
-                tasks={tasks[dateKey] ?? []}
+                tasks={visible[dateKey] ?? []}
                 isToday={dateKey === todayIso}
                 isExpanded={expanded === dateKey}
                 now={now}
@@ -365,12 +447,42 @@ export default function App() {
               ? "No tasks this week"
               : `${stats.done} of ${stats.total} done this week`}
           </span>
-          <span className="saved">
-            <LockSimple size={11} weight="bold" aria-hidden="true" />
-            Saved on this device
-          </span>
+          <button
+            type="button"
+            className={`sync-status is-${sync.status}`}
+            onClick={() => setSyncOpen(true)}
+            title={sync.error ?? "Sync across devices"}
+          >
+            {sync.status === "off" ? (
+              <LockSimple size={11} weight="bold" aria-hidden="true" />
+            ) : sync.status === "synced" ? (
+              <CloudCheck size={12} weight="bold" aria-hidden="true" />
+            ) : sync.status === "offline" || sync.status === "error" ? (
+              <CloudSlash size={12} weight="bold" aria-hidden="true" />
+            ) : (
+              <ArrowsClockwise
+                size={12}
+                weight="bold"
+                className="spin"
+                aria-hidden="true"
+              />
+            )}
+            {SYNC_LABEL[sync.status] ?? "Sync"}
+          </button>
         </footer>
       </div>
+
+      <SyncPanel
+        open={syncOpen}
+        config={syncConfig}
+        status={sync.status}
+        lastSyncedAt={sync.lastSyncedAt}
+        error={sync.error}
+        onClose={() => setSyncOpen(false)}
+        onConnect={(next) => setSyncConfig(next)}
+        onDisable={() => setSyncConfig(null)}
+        onSyncNow={() => sync.syncNow()}
+      />
 
       <Toast undo={undo} onUndo={applyUndo} />
     </div>

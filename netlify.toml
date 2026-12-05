@@ -1,0 +1,36 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# The sync endpoint is a Netlify Function. Keeping it behind /api/sync means
+# the client does not care whether it runs in production, in `netlify dev`,
+# or on a self-hosted equivalent.
+[[redirects]]
+  from = "/api/sync"
+  to = "/.netlify/functions/sync"
+  status = 200
+
+# Single-page app fallback. The service worker handles navigation offline;
+# this only matters for direct links into the app.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# A stale service worker is the one thing that can keep an old build alive.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

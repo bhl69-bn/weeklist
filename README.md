@@ -2,8 +2,8 @@
 
 A calm, weekly to-do list for Android and the web. The whole week lives on one
 page: seven stacked days, one open at a time, with today marked by a small
-orange dot. Everything is stored on your device — no account, no backend, no
-tracking.
+orange dot. Everything is stored on your device, and an optional encrypted sync
+keeps your laptop and phone on the same list — no account, no tracking.
 
 Built from the design of the
 [Best Flutter UI Templates to-do screen](https://github.com/junaidjamel/Best-Flutter-UI-Templates/tree/main/lib/features/todo).
@@ -48,6 +48,9 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 - **Offline first** — the Android app bundles the whole UI; the web version
   installs a service worker, so it keeps working with no connection after the
   first visit and can be added to your home screen as a PWA.
+- **Sync across devices (optional)** — pair your laptop and phone with a
+  16-character code. Tasks are encrypted before they leave the device, and
+  everything keeps working offline until the next connection.
 - **Keyboard shortcuts** — `N` new task, `T` today, `[` previous week,
   `]` next week.
 
@@ -63,12 +66,82 @@ Open the URL Vite prints (usually http://localhost:5173).
 ```bash
 npm run build     # static build in dist/
 npm run preview   # serve the production build
+npm test          # sync merge, encryption, and function tests
 ```
 
 The production build includes a service worker (`dist/sw.js`). Open the preview
 once, then stop the server or go offline and reload — the app still opens and
 your tasks are still there. On Android Chrome you can also use **Install app**
 to add the web version to your home screen.
+
+## Sync across devices
+
+Without sync, your tasks never leave your device. Sync is opt-in and free if the
+site is hosted on Netlify.
+
+- Tasks are encrypted on the device with AES-256-GCM **before** upload. The key
+  is derived from your sync code with PBKDF2 (150,000 rounds).
+- The server only receives ciphertext, addressed by an opaque SHA-256 id. It
+  never sees the sync code or the task text.
+- Changes merge task by task (last write wins), so edits, completions, and
+  deletions from one device reach the other. Deletions use tombstones, so a
+  removed task does not come back.
+- The app stays local-first. Offline edits are kept and pushed when the device
+  reconnects. A device that was away catches up on reconnect or when the tab
+  regains focus.
+
+<p align="center">
+  <img src="docs/screenshot-sync.png" width="300" alt="The Weeklist sync panel, showing a code and an invite link" />
+</p>
+
+### Pair your devices
+
+1. Deploy the site on Netlify (see below) and open it.
+2. Click **Saved on this device** in the footer, then **Create a sync code**.
+3. On the other device, open the same site and paste the code, or open the
+   **invite link** — the link fills in the code automatically. The code lives
+   in the URL fragment and is never sent to a server.
+4. In the Android app, open the same panel once, enter your site URL (for
+   example `https://your-site.netlify.app`) and the code.
+
+The code is the only key. Keep it somewhere safe. Losing it does not delete your
+tasks — you can create a new code and pair again.
+
+## Deploy on Netlify
+
+`netlify.toml` already contains the build settings, the `/api/sync` function
+route, and the single-page-app fallback.
+
+### From GitHub (recommended)
+
+1. Push this repository to GitHub.
+2. In Netlify: **Add new site → Import an existing project**, then pick the
+   repository.
+3. Netlify reads `netlify.toml`: build command `npm run build`, publish
+   directory `dist`, functions in `netlify/functions`.
+4. Deploy. Every push to the production branch rebuilds the site and the sync
+   function.
+
+No environment variables or database setup are needed — Netlify Blobs is
+available to functions automatically.
+
+### From the CLI
+
+```bash
+npx netlify-cli login
+npx netlify-cli link          # connect this folder to a Netlify site
+npx netlify-cli deploy --prod --build
+```
+
+`--build` matters: it compiles `dist/` and uploads the sync function.
+A drag-and-drop deploy uploads static files only, so sync will not work there.
+
+### Updating the live site
+
+Push to the connected branch, or run the CLI command again. Netlify rebuilds in
+about a minute. The service worker is served with `must-revalidate`, so visitors
+pick up the new version on their next load. The Android APK is separate — it
+only changes when you publish a new GitHub release.
 
 ## Build the Android app
 
@@ -94,6 +167,20 @@ cd android
 
 After changing web code, run `npm run build && npx cap sync android` again
 before rebuilding.
+
+The web build is embedded in the APK. To pre-fill the sync server so the app only
+asks for a code, set `VITE_SYNC_SERVER` while building:
+
+```powershell
+$env:VITE_SYNC_SERVER = "https://your-site.netlify.app"
+npm run android:sync
+```
+
+```bash
+VITE_SYNC_SERVER=https://your-site.netlify.app npm run android:sync
+```
+
+Without it, the sync panel asks for the site URL once.
 
 ## Releasing a new APK
 
@@ -159,25 +246,33 @@ attaches it. Anyone can then download it from the Releases page.
 
 Tasks and preferences are stored in `localStorage` on your device:
 
-- `weeklist.tasks.v1` — tasks keyed by local date (`YYYY-MM-DD`); a task is
-  `{ id, title, done, origin? }`, where `origin` is added when it is carried
-  over from an earlier day
+- `weeklist.tasks.v1` — tasks keyed by local date (`YYYY-MM-DD`). A task is
+  `{ id, title, done, updatedAt, origin?, deleted? }`: `origin` is added when it
+  is carried over, and `deleted` is a tombstone that lets deletions sync
 - `weeklist.theme.v1` — `"light"` or `"dark"`
+- `weeklist.sync.v1` — `{ server, code }`, only when sync is enabled
 
-Nothing is uploaded anywhere. There are no analytics, ads, or network requests
-after the app loads. Clearing the app's storage restores the sample week.
+With sync off (the default) nothing leaves the device. With sync on, the app
+uploads an encrypted copy of the task document to your own Netlify site. The
+relay stores ciphertext under an opaque id and receives neither the code nor the
+task text. There are no analytics, ads, or third-party trackers.
 
 ## Project structure
 
 ```
 src/                      React app
   App.jsx                 week state, task actions, undo, shortcuts
-  components/             TopBar, DaySection, TaskRow, Toast
+  components/             TopBar, DaySection, TaskRow, Toast, SyncPanel
   lib/dates.js            local-date helpers and sample week
+  lib/tasks.js            task merge, tombstones, sync metadata
+  lib/sync.js             code format, encryption, sync HTTP client
+  lib/useSync.js          background sync loop
   styles.css              design tokens and layout
+netlify/functions/        encrypted sync endpoint (Netlify Blobs)
 android/                  Capacitor Android project
 assets/                   source icon and splash artwork
 docs/                     screenshots
+tests/                    sync merge, encryption, and function tests
 .github/workflows/        APK build and release automation
 ```
 

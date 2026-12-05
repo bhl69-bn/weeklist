@@ -29,3 +29,6 @@ android/key.properties
 Thumbs.db
 *.log
 .vscode/
+
+# Netlify CLI state
+.netlify/

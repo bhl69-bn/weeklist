@@ -1,3 +1,5 @@
+﻿import { nextStamp } from "./tasks.js";
+
 const MONTHS = [
   "January",
   "February",
@@ -132,14 +134,14 @@ export function formatWeekRange(days) {
   const last = days[6];
 
   if (first.getFullYear() !== last.getFullYear()) {
-    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()}, ${first.getFullYear()} – ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
+    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()}, ${first.getFullYear()} â€“ ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
   }
 
   if (first.getMonth() !== last.getMonth()) {
-    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} – ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
+    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} â€“ ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
   }
 
-  return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} – ${last.getDate()}, ${last.getFullYear()}`;
+  return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} â€“ ${last.getDate()}, ${last.getFullYear()}`;
 }
 
 export function weekPositionLabel(offset) {
@@ -170,7 +172,7 @@ export function createTaskId() {
   return `task-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-/** "Sat, Dec 5" — used for the "From ..." label on carried tasks. */
+/** "Sat, Dec 5" â€” used for the "From ..." label on carried tasks. */
 export function formatTaskOrigin(iso, now = new Date()) {
   const date = parseISODate(iso);
   const weekday = WEEKDAY_NAMES[(date.getDay() + 6) % 7];
@@ -201,18 +203,26 @@ export function rolloverTasks(tasks, todayIso) {
   while (cursor < today) {
     const dateKey = isoDate(cursor);
     const list = next[dateKey] ?? [];
-    const carried = list.filter((task) => !task.done);
+    const carried = list.filter((task) => !task.done && !task.deleted);
 
     if (carried.length > 0) {
       const targetKey = isoDate(addDays(cursor, 1));
-      const remaining = list.filter((task) => task.done);
+      // Completed tasks stay put, and tombstones stay too: if this device has
+      // not synced yet, the deletion still has to reach the other device.
+      const remaining = list.filter((task) => task.done || task.deleted);
 
       if (remaining.length > 0) next[dateKey] = remaining;
       else delete next[dateKey];
 
       next[targetKey] = [
         ...(next[targetKey] ?? []),
-        ...carried.map((task) => ({ ...task, origin: task.origin ?? dateKey })),
+        ...carried.map((task) => ({
+          ...task,
+          origin: task.origin ?? dateKey,
+          // Moving days is a change like any other, so it has to win the next
+          // merge against a device that still has the task on the old day.
+          updatedAt: nextStamp(),
+        })),
       ];
       changed = true;
     }
@@ -232,13 +242,17 @@ export function createSeedTasks(now = new Date()) {
   days.forEach((day, index) => {
     const name = WEEKDAY_NAMES[index];
     seeded[isoDate(day)] = (SEED_TASKS[name] ?? []).map((task, taskIndex) => ({
-      id: `seed-${index}-${taskIndex}`,
+      // Include the date so sample tasks from different weeks can never
+      // collide when two devices merge their first-run data.
+      id: `seed-${isoDate(day)}-${taskIndex}`,
       title: task.title,
       // Sample tasks in the past are shown as already done so they do not
       // all pile up on today when the app opens for the first time.
       done: Boolean(task.done) || day < today,
+      updatedAt: 0,
     }));
   });
 
   return seeded;
 }
+
