@@ -1,4 +1,4 @@
-﻿import { nextStamp } from "./tasks.js";
+import { nextStamp } from "./tasks.js";
 
 const MONTHS = [
   "January",
@@ -134,14 +134,14 @@ export function formatWeekRange(days) {
   const last = days[6];
 
   if (first.getFullYear() !== last.getFullYear()) {
-    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()}, ${first.getFullYear()} â€“ ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
+    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()}, ${first.getFullYear()} – ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
   }
 
   if (first.getMonth() !== last.getMonth()) {
-    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} â€“ ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
+    return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} – ${MONTHS_SHORT[last.getMonth()]} ${last.getDate()}, ${last.getFullYear()}`;
   }
 
-  return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} â€“ ${last.getDate()}, ${last.getFullYear()}`;
+  return `${MONTHS_SHORT[first.getMonth()]} ${first.getDate()} – ${last.getDate()}, ${last.getFullYear()}`;
 }
 
 export function weekPositionLabel(offset) {
@@ -172,7 +172,7 @@ export function createTaskId() {
   return `task-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-/** "Sat, Dec 5" â€” used for the "From ..." label on carried tasks. */
+/** "Sat, Dec 5" — used for the "From ..." label on carried tasks. */
 export function formatTaskOrigin(iso, now = new Date()) {
   const date = parseISODate(iso);
   const weekday = WEEKDAY_NAMES[(date.getDay() + 6) % 7];

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { mergeTaskSets, sameTasks, stableStringify } from "./tasks.js";
 import { syncTasks } from "./sync.js";
 

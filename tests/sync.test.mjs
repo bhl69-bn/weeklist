@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { mergeTaskSets, visibleTasks, normalizeTasks, stableStringify, sameTasks } from "../src/lib/tasks.js";
 import { encryptDoc, decryptDoc, generateSyncCode, formatCode, normalizeCode, isValidCode } from "../src/lib/sync.js";
 import { createHandler } from "../netlify/functions/sync.mjs";

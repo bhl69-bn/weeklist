@@ -1,4 +1,4 @@
-﻿import { mergeTaskSets, sameTasks } from "./tasks.js";
+import { mergeTaskSets, sameTasks } from "./tasks.js";
 
 const CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 const CODE_LENGTH = 16;
@@ -31,7 +31,7 @@ export function isValidCode(code) {
   return CODE_RE.test(normalizeCode(code));
 }
 
-/** "abcd-efgh-jkmn-pqrs" â€” easier to read out loud or type on a phone. */
+/** "abcd-efgh-jkmn-pqrs" — easier to read out loud or type on a phone. */
 export function formatCode(code) {
   return normalizeCode(code).replace(/(.{4})(?=.)/g, "$1-");
 }
@@ -67,7 +67,7 @@ export function defaultServer() {
   const configured = import.meta.env?.VITE_SYNC_SERVER;
   if (configured) return normalizeServer(configured);
   // Inside the Android app the page origin is https://localhost, which is not
-  // a real server â€” the user has to point the app at their Netlify site.
+  // a real server — the user has to point the app at their Netlify site.
   if (isNativeApp()) return "";
   if (typeof window === "undefined") return "";
   return normalizeServer(window.location.origin);
@@ -309,7 +309,7 @@ export async function pushDoc(config, baseVersion, data) {
 
 /**
  * Pulls, merges, and pushes until both sides agree. The server never sees the
- * task text â€” only ciphertext â€” so all merging happens here.
+ * task text — only ciphertext — so all merging happens here.
  */
 export async function syncTasks(config, localTasks) {
   let local = localTasks;
