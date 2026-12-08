@@ -15,18 +15,20 @@ export default function RemindersPanel({
   open,
   settings,
   permission,
+  exact,
   error,
   dueCount,
   nextAt,
-  inexact,
   onClose,
   onChange,
   onRequestPermission,
+  onAllowExact,
   onTest,
 }) {
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
   const [sent, setSent] = useState(false);
+  const [exactBusy, setExactBusy] = useState(false);
   const dialogRef = useRef(null);
   const native = isNativeApp();
 
@@ -120,6 +122,13 @@ export default function RemindersPanel({
     setSent(ok);
   }
 
+  async function allowExact() {
+    if (exactBusy) return;
+    setExactBusy(true);
+    await onAllowExact();
+    setExactBusy(false);
+  }
+
   return (
     <div
       className="sync-backdrop"
@@ -147,7 +156,8 @@ export default function RemindersPanel({
         </header>
 
         <p className="sync-lede">
-          Get a notification at a set time when tasks are waiting for you.
+          A daily notification at the time you choose, listing the tasks due
+          that day.
         </p>
 
         <div className="reminder-switch-row">
@@ -230,17 +240,27 @@ export default function RemindersPanel({
           </button>
         </div>
 
-        {inexact && (
-          <p className="sync-hint">
-            Android may deliver reminders a few minutes late. Allow exact
-            alarms in system settings for an on-time nudge.
-          </p>
+        {native && settings.enabled && exact === "denied" && (
+          <div className="reminder-exact">
+            <p className="sync-hint">
+              Android may hold a reminder back unless Weeklist is allowed to set
+              exact alarms.
+            </p>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={allowExact}
+              disabled={exactBusy}
+            >
+              {exactBusy ? "Opening…" : "Allow exact alarms"}
+            </button>
+          </div>
         )}
 
         <p className="sync-note">
           {native
-            ? "Works while the app is closed. Android keeps the schedule."
-            : "On the web, keep this tab open. Install the Android app for reminders while it is closed."}
+            ? "Android keeps the next 30 days scheduled, so the reminder still arrives when the app is closed."
+            : "In a browser the reminder arrives while this tab is open. Open Weeklist after the reminder time and any missed nudge is shown then."}
         </p>
       </div>
     </div>

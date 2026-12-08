@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isoDate } from "./dates.js";
 import {
-  buildReminderDigest,
+  buildDailyReminder,
+  getExactAlarmPermission,
   getReminderPermission,
+  LAST_REMINDER_KEY,
   nextReminderAt,
+  openExactAlarmSettings,
+  reminderTimeToday,
   requestReminderPermission,
   scheduleNativeReminders,
   showTestReminder,
@@ -13,29 +17,62 @@ import { isNativeApp } from "./sync.js";
 
 const native = isNativeApp();
 
+// A missed browser reminder is still useful for a few hours after the fact.
+const CATCH_UP_MS = 6 * 60 * 60 * 1000;
+
+function readLastSent() {
+  try {
+    return window.localStorage.getItem(LAST_REMINDER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeLastSent(dateIso) {
+  try {
+    window.localStorage.setItem(LAST_REMINDER_KEY, dateIso);
+  } catch {
+    // Storage can be blocked; reminders still work for this session.
+  }
+}
+
 /**
  * Keeps the reminder schedule in sync with the task list.
  *
  * Android gets a real OS-level schedule, so reminders arrive while the app is
  * closed. A browser cannot wake itself without push, so the web build arms a
- * timer for as long as the page is open.
+ * timer while the page is open and delivers a missed reminder when the tab
+ * comes back after the chosen time.
  */
 export function useReminders(tasks, settings) {
   const [permission, setPermission] = useState("prompt");
+  const [exact, setExact] = useState(native ? "unknown" : "unsupported");
   const [error, setError] = useState("");
   const [nextAt, setNextAt] = useState(null);
-  const [inexact, setInexact] = useState(false);
+  const [wakeTick, setWakeTick] = useState(0);
 
   const tasksRef = useRef(tasks);
   const settingsRef = useRef(settings);
+  const permissionRef = useRef("prompt");
+  const lastSentRef = useRef("");
+
   tasksRef.current = tasks;
   settingsRef.current = settings;
+  permissionRef.current = permission;
+
+  useEffect(() => {
+    lastSentRef.current = readLastSent();
+  }, []);
 
   const refreshPermission = useCallback(async () => {
     try {
-      setPermission(await getReminderPermission());
+      const state = await getReminderPermission();
+      permissionRef.current = state;
+      setPermission(state);
+      return state;
     } catch {
       // Keep the previous value when the platform cannot be asked.
+      return permissionRef.current;
     }
   }, []);
 
@@ -43,27 +80,41 @@ export function useReminders(tasks, settings) {
     refreshPermission();
   }, [refreshPermission]);
 
+  // Coming back to the app is the best moment to repair a stale schedule and
+  // to deliver a reminder the browser could not show while it was asleep.
   useEffect(() => {
-    function onVisibilityChange() {
-      if (!document.hidden) refreshPermission();
+    function onWake() {
+      if (document.hidden) return;
+      refreshPermission();
+      setWakeTick((tick) => tick + 1);
     }
 
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("focus", onWake);
+    return () => {
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("focus", onWake);
+    };
   }, [refreshPermission]);
 
-  // Android: replace the seven-day alarm queue whenever options or tasks change.
+  // Android: replace the month-long alarm queue whenever options or tasks
+  // change, and again whenever the app returns to the foreground.
   useEffect(() => {
     if (!native) return undefined;
 
     let cancelled = false;
     (async () => {
       try {
-        const result = await scheduleNativeReminders(settings, tasks);
+        const exactState = await getExactAlarmPermission();
         if (cancelled) return;
+        setExact(exactState);
+
+        const result = await scheduleNativeReminders(settings, tasks, new Date(), {
+          exact: exactState === "granted",
+        });
+        if (cancelled) return;
+
         setNextAt(result.nextAt);
-        setInexact(result.inexact);
         setError("");
       } catch (cause) {
         if (cancelled) return;
@@ -75,51 +126,74 @@ export function useReminders(tasks, settings) {
     return () => {
       cancelled = true;
     };
-  }, [tasks, settings.enabled, settings.time]);
+  }, [tasks, settings.enabled, settings.time, wakeTick]);
 
-  // Web: one timer for the next occurrence. Re-armed after each delivery.
+  // Web: one timer for the next occurrence, plus a catch-up pass when the tab
+  // wakes up after the reminder time has already gone by.
   useEffect(() => {
     if (native || !settings.enabled) return undefined;
 
     let stopped = false;
     let timer;
-    let next = nextReminderAt(new Date(), settings.time);
 
-    const arm = () => {
+    async function deliver(date) {
+      const digest = buildDailyReminder(tasksRef.current, isoDate(date));
+
+      try {
+        await showWebNotification(digest);
+        return true;
+      } catch {
+        // Permission can be revoked between arming and delivery.
+        return false;
+      }
+    }
+
+    async function catchUp() {
       if (stopped) return;
-      const delay = Math.max(1000, next.getTime() - Date.now());
 
+      const now = new Date();
+      const today = isoDate(now);
+      if (lastSentRef.current === today) return;
+
+      const at = reminderTimeToday(now, settingsRef.current.time);
+      const late = now.getTime() - at.getTime();
+      if (late < 0 || late > CATCH_UP_MS) return;
+
+      // `deliver` checks the live browser permission, so this also works
+      // before the async permission refresh has landed.
+      if (await deliver(now)) {
+        lastSentRef.current = today;
+        writeLastSent(today);
+      }
+    }
+
+    function arm() {
+      if (stopped) return;
+
+      const next = nextReminderAt(new Date(), settingsRef.current.time);
+      window.clearTimeout(timer);
       timer = window.setTimeout(async () => {
-        const digest = buildReminderDigest(
-          tasksRef.current,
-          isoDate(new Date()),
-        );
-        if (digest) {
-          try {
-            await showWebNotification(digest);
-          } catch {
-            // Permission can be revoked between arming and delivery.
-          }
+        const now = new Date();
+        if (await deliver(now)) {
+          lastSentRef.current = isoDate(now);
+          writeLastSent(lastSentRef.current);
         }
-
-        next = nextReminderAt(
-          new Date(Date.now() + 60000),
-          settingsRef.current.time,
-        );
         arm();
-      }, delay);
-    };
+      }, Math.max(1000, next.getTime() - Date.now()));
+    }
 
-    arm();
+    catchUp().finally(arm);
+
     return () => {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [settings.enabled, settings.time]);
+  }, [settings.enabled, settings.time, wakeTick]);
 
   const requestPermission = useCallback(async () => {
     try {
       const result = await requestReminderPermission();
+      permissionRef.current = result;
       setPermission(result);
       if (result === "granted") setError("");
       return result;
@@ -129,8 +203,22 @@ export function useReminders(tasks, settings) {
     }
   }, []);
 
+  const allowExactAlarms = useCallback(async () => {
+    try {
+      const state = await openExactAlarmSettings();
+      setExact(state);
+      setError("");
+      setWakeTick((tick) => tick + 1);
+      return state;
+    } catch (cause) {
+      setError(cause?.message ?? "Could not open the alarm settings.");
+      return exact;
+    }
+  }, [exact]);
+
   const sendTest = useCallback(async () => {
     const result = await requestReminderPermission();
+    permissionRef.current = result;
     setPermission(result);
 
     if (result !== "granted") {
@@ -150,10 +238,11 @@ export function useReminders(tasks, settings) {
 
   return {
     permission,
+    exact,
     error,
     nextAt,
-    inexact,
     requestPermission,
+    allowExactAlarms,
     sendTest,
     refreshPermission,
   };

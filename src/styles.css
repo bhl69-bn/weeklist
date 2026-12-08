@@ -1017,6 +1017,19 @@ button {
   font-size: 12px;
 }
 
+.reminder-exact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.reminder-exact .sync-hint {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 .sync-code-row {
   display: flex;
   align-items: center;

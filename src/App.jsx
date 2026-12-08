@@ -526,13 +526,14 @@ export default function App() {
         open={remindersOpen}
         settings={reminders}
         permission={reminder.permission}
+        exact={reminder.exact}
         error={reminder.error}
         dueCount={dueToday}
         nextAt={reminder.nextAt}
-        inexact={reminder.inexact}
         onClose={() => setRemindersOpen(false)}
         onChange={setReminderValue}
         onRequestPermission={reminder.requestPermission}
+        onAllowExact={reminder.allowExactAlarms}
         onTest={reminder.sendTest}
       />
 

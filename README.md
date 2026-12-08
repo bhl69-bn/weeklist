@@ -122,16 +122,20 @@ Open **Remind** in the footer, turn the daily reminder on, and pick a time.
 </p>
 
 - On Android the schedule is kept by the system, so the notification arrives
-  even when the app is closed. It names up to three tasks due that day and adds
-  a “+N more” count.
-- In the browser, notifications work while the Weeklist tab is open. Browsers
-  cannot wake a closed tab without a push service, so the Android app is the
-  reliable option for reminders.
-- Only days with unfinished tasks get a notification. The seven-day schedule is
-  rebuilt whenever the list changes, so completing or deleting tasks updates the
-  next reminder.
-- Android 13+ asks for notification permission the first time. Reminders can
-  arrive a few minutes late unless exact alarms are allowed in system settings.
+  even when the app is closed. Weeklist keeps the next 30 days queued, so it
+  keeps reminding you for a month without opening the app. Each notification
+  names up to three tasks due that day and adds a “+N more” count.
+- The reminder is genuinely daily: if nothing is due it still says so, which
+  means an empty list never looks like a broken reminder.
+- In the browser, notifications work while the Weeklist tab is open. If you
+  open the tab after your reminder time, the missed reminder is shown then.
+  Browsers cannot wake a closed tab without a push service, so the Android app
+  is the reliable option for reminders.
+- Completing or deleting tasks rebuilds the Android queue, so the next reminder
+  always matches the list.
+- Android 13+ asks for notification permission the first time. On Android 12+
+  also tap **Allow exact alarms** in the panel — without it the system may hold
+  a reminder back by a few minutes or until the phone wakes up.
 
 ## Deploy on Netlify
 
@@ -281,6 +285,8 @@ Tasks and preferences are stored in `localStorage` on your device:
 - `weeklist.theme.v1` — `"light"` or `"dark"`
 - `weeklist.sync.v1` — `{ server, code }`, only when sync is enabled
 - `weeklist.reminders.v1` — `{ enabled, time }`, only when reminders are set
+- `weeklist.reminder.sent.v1` — the date of the last browser reminder, used to
+  avoid repeating one you already saw
 
 With sync off (the default) nothing leaves the device. With sync on, the app
 uploads an encrypted copy of the task document to your own Netlify site. The

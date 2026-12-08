@@ -8,12 +8,14 @@ import {
   weekdayName,
 } from "../src/lib/dates.js";
 import {
+  buildDailyReminder,
   buildReminderDigest,
   dueTasksFor,
   formatReminderTime,
   nextReminderAt,
   normalizeReminders,
   parseReminderTime,
+  reminderTimeToday,
 } from "../src/lib/reminders.js";
 
 /**
@@ -119,6 +121,10 @@ import {
     "2026-12-10",
     "the current minute has already started",
   );
+
+  const later = reminderTimeToday(new Date(2026, 11, 9, 21, 15), "09:00");
+  assert.equal(isoDate(later), "2026-12-09");
+  assert.equal(later.getHours(), 9);
   console.log("next reminder: ok");
 }
 
@@ -206,6 +212,35 @@ import {
     null,
   );
   console.log("reminder digest: ok");
+}
+
+/* ---------------- daily reminder always has content ---------------- */
+{
+  const quiet = buildDailyReminder({}, "2026-12-09");
+  assert.equal(quiet.count, 0);
+  assert.equal(quiet.title, "Nothing due today");
+  assert.ok(quiet.body.length > 0, "the notification still says something");
+
+  const allDone = buildDailyReminder(
+    { "2026-12-09": [{ id: "a", title: "Done", done: true, updatedAt: 1 }] },
+    "2026-12-09",
+  );
+  assert.equal(allDone.count, 0);
+
+  const busy = buildDailyReminder(
+    {
+      "2026-12-08": [
+        { id: "a", title: "Carried", done: false, updatedAt: 1 },
+      ],
+      "2026-12-11": [
+        { id: "b", title: "Later", done: false, updatedAt: 2 },
+      ],
+    },
+    "2026-12-09",
+  );
+  assert.equal(busy.count, 1);
+  assert.equal(busy.body, "Carried");
+  console.log("daily reminder: ok");
 }
 
 console.log("ALL WEEK AND REMINDER TESTS PASSED");

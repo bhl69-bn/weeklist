@@ -2,14 +2,19 @@ import { isoDate } from "./dates.js";
 import { isNativeApp } from "./sync.js";
 
 export const REMINDERS_KEY = "weeklist.reminders.v1";
+export const LAST_REMINDER_KEY = "weeklist.reminder.sent.v1";
 export const DEFAULT_REMINDERS = { enabled: false, time: "09:00" };
 
 // Notification ids are stable so re-scheduling replaces the previous batch
-// instead of stacking duplicates. 1001–1007 covers the next seven days.
-export const REMINDER_IDS = [1001, 1002, 1003, 1004, 1005, 1006, 1007];
+// instead of stacking duplicates. 1001–1030 covers the next 30 days, which
+// keeps reminders running for a month even if the app is never opened again.
+export const REMINDER_DAYS = 30;
+export const REMINDER_IDS = Array.from(
+  { length: REMINDER_DAYS },
+  (_, index) => 1001 + index,
+);
 export const TEST_REMINDER_ID = 1099;
 const CHANNEL_ID = "weeklist-reminders";
-const REMINDER_DAYS = 7;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export function normalizeReminders(value) {
@@ -35,11 +40,17 @@ export function formatReminderTime(value) {
   return `${display}:${String(minute).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
 }
 
+/** Today's reminder moment, whether or not it has already passed. */
+export function reminderTimeToday(now, time) {
+  const { hour, minute } = parseReminderTime(time);
+  const at = new Date(now);
+  at.setHours(hour, minute, 0, 0);
+  return at;
+}
+
 /** The next time the reminder should fire, today or tomorrow. */
 export function nextReminderAt(now, time) {
-  const { hour, minute } = parseReminderTime(time);
-  const next = new Date(now);
-  next.setHours(hour, minute, 0, 0);
+  const next = reminderTimeToday(now, time);
   if (next <= now) next.setDate(next.getDate() + 1);
   return next;
 }
@@ -66,7 +77,7 @@ export function dueTasksFor(tasks, dateIso) {
 
 /**
  * A short notification payload for the tasks due on a given day. Returns null
- * when nothing is due, so a quiet day never produces an empty reminder.
+ * when nothing is due, so callers can decide whether to stay quiet.
  */
 export function buildReminderDigest(tasks, dateIso) {
   const due = dueTasksFor(tasks, dateIso);
@@ -76,14 +87,28 @@ export function buildReminderDigest(tasks, dateIso) {
     .slice(0, 3)
     .map((task) => task.title)
     .join(" · ");
-  const more =
-    due.length > 3 ? ` · +${due.length - 3} more` : "";
+  const more = due.length > 3 ? ` · +${due.length - 3} more` : "";
 
   return {
     count: due.length,
     title: `${due.length} task${due.length === 1 ? "" : "s"} due today`,
     body: `${preview}${more}`,
   };
+}
+
+/**
+ * The payload for the daily reminder. It always returns something so a day
+ * without tasks still produces the notification the user asked for — an empty
+ * schedule is indistinguishable from a broken one.
+ */
+export function buildDailyReminder(tasks, dateIso) {
+  return (
+    buildReminderDigest(tasks, dateIso) ?? {
+      count: 0,
+      title: "Nothing due today",
+      body: "Your list is clear. Open Weeklist to plan the week.",
+    }
+  );
 }
 
 function normalizePermission(state) {
@@ -118,6 +143,35 @@ export async function requestReminderPermission() {
   return normalizePermission(await Notification.requestPermission());
 }
 
+/**
+ * Android 12+ keeps exact alarms behind a separate "Alarms & reminders"
+ * switch. Without it the system is free to delay a reminder, which feels like
+ * a broken notification, so the panel offers to turn it on.
+ */
+export async function getExactAlarmPermission() {
+  if (!isNativeApp()) return "unsupported";
+
+  try {
+    const { LocalNotifications } = await import(
+      "@capacitor/local-notifications"
+    );
+    const status = await LocalNotifications.checkExactNotificationSetting();
+    return status?.exact_alarm === "granted" ? "granted" : "denied";
+  } catch {
+    return "unsupported";
+  }
+}
+
+export async function openExactAlarmSettings() {
+  if (!isNativeApp()) return "unsupported";
+
+  const { LocalNotifications } = await import(
+    "@capacitor/local-notifications"
+  );
+  const status = await LocalNotifications.changeExactNotificationSetting();
+  return status?.exact_alarm === "granted" ? "granted" : "denied";
+}
+
 async function nativeNotifications() {
   const { LocalNotifications } = await import(
     "@capacitor/local-notifications"
@@ -140,22 +194,31 @@ async function ensureChannel(LocalNotifications) {
   }
 }
 
-function notificationBase(digest) {
+function notificationBase(digest, exact) {
   return {
     title: digest.title,
     body: digest.body,
     channelId: CHANNEL_ID,
     smallIcon: "ic_stat_weeklist",
     iconColor: "#3f6b57",
+    // Scheduling an exact alarm while the permission is missing makes the
+    // plugin jump into system settings mid-schedule. Stay inexact unless the
+    // user has explicitly allowed exact alarms.
+    isExactNotification: exact,
   };
 }
 
 /**
- * Android keeps its own alarm queue, so schedule the next seven days up front.
- * Each entry carries the tasks already planned for that day, which keeps the
+ * Android keeps its own alarm queue, so schedule the next month up front. Each
+ * entry carries the tasks already planned for that day, which keeps the
  * notification meaningful even if the app is never opened that morning.
  */
-export async function scheduleNativeReminders(settings, tasks, now = new Date()) {
+export async function scheduleNativeReminders(
+  settings,
+  tasks,
+  now = new Date(),
+  { exact = false } = {},
+) {
   const LocalNotifications = await nativeNotifications();
 
   await LocalNotifications.cancel({
@@ -164,46 +227,41 @@ export async function scheduleNativeReminders(settings, tasks, now = new Date())
 
   if (!settings?.enabled) return { nextAt: null, count: 0, inexact: false };
 
-  const { hour, minute } = parseReminderTime(settings.time);
-  const first = new Date(now);
-  first.setHours(hour, minute, 0, 0);
-  if (first <= now) first.setDate(first.getDate() + 1);
+  const first = nextReminderAt(now, settings.time);
 
   const notifications = [];
   for (let index = 0; index < REMINDER_DAYS; index += 1) {
     const at = new Date(first);
     at.setDate(first.getDate() + index);
-    const digest = buildReminderDigest(tasks, isoDate(at));
-    if (!digest) continue;
+    const digest = buildDailyReminder(tasks, isoDate(at));
 
     notifications.push({
-      ...notificationBase(digest),
+      ...notificationBase(digest, exact),
       id: REMINDER_IDS[index],
       schedule: { at, allowWhileIdle: true },
       extra: { date: isoDate(at) },
     });
   }
 
-  if (notifications.length === 0) {
-    return { nextAt: null, count: 0, inexact: false };
-  }
-
   await ensureChannel(LocalNotifications);
-  const result = await LocalNotifications.schedule({ notifications });
 
-  return {
-    nextAt: notifications[0].schedule.at,
-    count: notifications.length,
-    inexact: Boolean(result?.warning),
-  };
+  try {
+    const result = await LocalNotifications.schedule({ notifications });
+
+    return {
+      nextAt: notifications[0].schedule.at,
+      count: notifications.length,
+      inexact: Boolean(result?.warning) || !exact,
+    };
+  } catch (cause) {
+    // Persist whatever the OS accepted before the failure; a permission
+    // problem should reach the panel instead of an empty queue.
+    throw cause;
+  }
 }
 
 export async function showTestReminder(tasks) {
-  const digest =
-    buildReminderDigest(tasks, isoDate(new Date())) ?? {
-      title: "Reminders are on",
-      body: "Weeklist will let you know when tasks are due.",
-    };
+  const digest = buildDailyReminder(tasks, isoDate(new Date()));
 
   if (isNativeApp()) {
     const LocalNotifications = await nativeNotifications();
@@ -211,9 +269,9 @@ export async function showTestReminder(tasks) {
     await LocalNotifications.schedule({
       notifications: [
         {
-          ...notificationBase(digest),
+          ...notificationBase(digest, false),
           id: TEST_REMINDER_ID,
-          schedule: { at: new Date(Date.now() + 2500) },
+          schedule: { at: new Date(Date.now() + 3000) },
         },
       ],
     });
