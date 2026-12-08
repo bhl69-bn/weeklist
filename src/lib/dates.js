@@ -30,15 +30,21 @@ const MONTHS_SHORT = [
   "Dec",
 ];
 
+// The week runs Saturday → Friday, so Saturday is index 0.
 export const WEEKDAY_NAMES = [
+  "SATURDAY",
+  "SUNDAY",
   "MONDAY",
   "TUESDAY",
   "WEDNESDAY",
   "THURSDAY",
   "FRIDAY",
-  "SATURDAY",
-  "SUNDAY",
 ];
+
+/** 0 for Saturday, 1 for Sunday, … 6 for Friday. */
+function weekdayIndex(date) {
+  return (date.getDay() + 1) % 7;
+}
 
 const SEED_TASKS = {
   MONDAY: [
@@ -99,10 +105,10 @@ export function addDays(date, amount) {
   return next;
 }
 
-/** Monday-first start of the week, at local midnight. */
+/** Saturday-first start of the week, at local midnight. */
 export function startOfWeek(date = new Date()) {
   const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const offset = (day.getDay() + 6) % 7;
+  const offset = (day.getDay() + 1) % 7;
   day.setDate(day.getDate() - offset);
   return day;
 }
@@ -113,7 +119,7 @@ export function getWeekDays(offset = 0, now = new Date()) {
 }
 
 export function weekdayName(date) {
-  return WEEKDAY_NAMES[(date.getDay() + 6) % 7];
+  return WEEKDAY_NAMES[weekdayIndex(date)];
 }
 
 /** Matches the reference layout: "December, 2 2026". */
@@ -175,7 +181,7 @@ export function createTaskId() {
 /** "Sat, Dec 5" — used for the "From ..." label on carried tasks. */
 export function formatTaskOrigin(iso, now = new Date()) {
   const date = parseISODate(iso);
-  const weekday = WEEKDAY_NAMES[(date.getDay() + 6) % 7];
+  const weekday = WEEKDAY_NAMES[weekdayIndex(date)];
   const shortDay = `${weekday[0]}${weekday.slice(1, 3).toLowerCase()}`;
   const year =
     date.getFullYear() === now.getFullYear() ? "" : `, ${date.getFullYear()}`;

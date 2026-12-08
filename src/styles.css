@@ -660,7 +660,16 @@ button {
   border-top: 1px solid var(--border);
 }
 
-.sync-status {
+.footer-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.sync-status,
+.reminder-status {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -680,13 +689,18 @@ button {
     background-color 0.15s ease;
 }
 
-.sync-status:hover {
+.sync-status:hover,
+.reminder-status:hover {
   color: var(--fg);
   background: var(--hover);
 }
 
 .sync-status.is-error {
   color: var(--accent-ink);
+}
+
+.reminder-status.is-on {
+  color: var(--fg);
 }
 
 .spin {
@@ -894,6 +908,113 @@ button {
 .field-input:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reminder panel                                                     */
+/* ------------------------------------------------------------------ */
+
+.reminder-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 4px 0 18px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.reminder-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.reminder-switch-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reminder-switch-sub {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.reminder-toggle {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 27px;
+  padding: 0;
+  background: var(--border);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.reminder-toggle span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 21px;
+  height: 21px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 0.18s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+.reminder-toggle[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.reminder-toggle[aria-checked="true"] span {
+  transform: translateX(19px);
+}
+
+.reminder-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.reminder-time {
+  max-width: 160px;
+}
+
+.reminder-time:disabled {
+  opacity: 0.55;
+}
+
+.reminder-permission {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.reminder-permission.is-granted {
+  color: #2f9e44;
+}
+
+.reminder-permission.is-denied {
+  color: var(--accent-ink);
+}
+
+.reminder-due {
+  margin: 0 0 14px;
+}
+
+.reminder-sent {
+  margin: 0 0 12px;
+  color: #2f9e44;
+  font-size: 12px;
 }
 
 .sync-code-row {
@@ -1201,6 +1322,22 @@ button {
   }
 }
 
+/* Netlify's free-plan badge sits fixed in the bottom-right corner. Lift the
+   footer, toast, and bottom sheet above it so nothing interactive is covered. */
+@media (max-width: 1024px) {
+  html.has-netlify-badge .app-footer {
+    padding-bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+
+  html.has-netlify-badge .toast {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+
+  html.has-netlify-badge .sync-panel {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
+
 @media (hover: none) {
   .task-actions {
     opacity: 0.5;
@@ -1218,7 +1355,8 @@ button {
     background: transparent;
   }
 
-  .sync-status:hover:not(.is-error) {
+  .sync-status:hover:not(.is-error),
+  .reminder-status:hover {
     color: inherit;
     background: transparent;
   }

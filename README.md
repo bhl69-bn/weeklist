@@ -32,7 +32,7 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 
 ## Features
 
-- **Weekly view** — Monday to Sunday, with previous/next week navigation and a
+- **Weekly view** — Saturday to Friday, with previous/next week navigation and a
   "Today" jump.
 - **One day at a time** — tap a day header to expand it; tap again to collapse.
 - **Tasks** — add, complete, rename, delete, or clear the whole day. Every
@@ -43,6 +43,9 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 - **Live details** — today's time updates while the app is open; other days show
   "Tomorrow", "Yesterday", or how far away they are.
 - **Progress** — per-day counts and a thin week-progress bar.
+- **Reminders (optional)** — choose a time and get a daily notification listing
+  the tasks due that day. Android reminders arrive even when the app is closed;
+  in a browser they work while the tab is open.
 - **Light and dark** — follows the system on first run, then remembers your
   choice.
 - **Offline first** — the Android app bundles the whole UI; the web version
@@ -110,6 +113,26 @@ site is hosted on Netlify.
 The code is the only key. Keep it somewhere safe. Losing it does not delete your
 tasks — you can create a new code and pair again.
 
+## Reminders
+
+Open **Remind** in the footer, turn the daily reminder on, and pick a time.
+
+<p align="center">
+  <img src="docs/screenshot-reminders.png" width="300" alt="The Weeklist reminder panel, with a time picker and notification permission" />
+</p>
+
+- On Android the schedule is kept by the system, so the notification arrives
+  even when the app is closed. It names up to three tasks due that day and adds
+  a “+N more” count.
+- In the browser, notifications work while the Weeklist tab is open. Browsers
+  cannot wake a closed tab without a push service, so the Android app is the
+  reliable option for reminders.
+- Only days with unfinished tasks get a notification. The seven-day schedule is
+  rebuilt whenever the list changes, so completing or deleting tasks updates the
+  next reminder.
+- Android 13+ asks for notification permission the first time. Reminders can
+  arrive a few minutes late unless exact alarms are allowed in system settings.
+
 ## Deploy on Netlify
 
 `netlify.toml` already contains the build settings, the `/api/sync` function
@@ -152,6 +175,9 @@ The Android app is a [Capacitor](https://capacitorjs.com/) shell around the same
 web build, so the interface and data stay in sync.
 
 **Requirements:** Node 22+, JDK 21, and Android Studio (or the Android SDK).
+Gradle downloads a matching JDK 21 automatically when one is missing (the
+Foojay resolver is configured in `android/settings.gradle`), so the newer JDK
+bundled with Android Studio is fine.
 
 ```bash
 npm install
@@ -254,6 +280,7 @@ Tasks and preferences are stored in `localStorage` on your device:
   is carried over, and `deleted` is a tombstone that lets deletions sync
 - `weeklist.theme.v1` — `"light"` or `"dark"`
 - `weeklist.sync.v1` — `{ server, code }`, only when sync is enabled
+- `weeklist.reminders.v1` — `{ enabled, time }`, only when reminders are set
 
 With sync off (the default) nothing leaves the device. With sync on, the app
 uploads an encrypted copy of the task document to your own Netlify site. The
@@ -265,17 +292,19 @@ task text. There are no analytics, ads, or third-party trackers.
 ```
 src/                      React app
   App.jsx                 week state, task actions, undo, shortcuts
-  components/             TopBar, DaySection, TaskRow, Toast, SyncPanel
+  components/             TopBar, DaySection, TaskRow, Toast, SyncPanel, RemindersPanel
   lib/dates.js            local-date helpers and sample week
   lib/tasks.js            task merge, tombstones, sync metadata
   lib/sync.js             code format, encryption, sync HTTP client
   lib/useSync.js          background sync loop
+  lib/reminders.js        reminder schedule and notification payloads
+  lib/useReminders.js     native schedule, browser timer, permissions
   styles.css              design tokens and layout
 netlify/functions/        encrypted sync endpoint (Netlify Blobs)
 android/                  Capacitor Android project
 assets/                   source icon and splash artwork
 docs/                     screenshots
-tests/                    sync merge, encryption, and function tests
+tests/                    week, reminder, sync, encryption, and function tests
 .github/workflows/        APK build and release automation
 ```
 

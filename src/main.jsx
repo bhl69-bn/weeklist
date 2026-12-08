@@ -13,6 +13,27 @@ import App from "./App";
 // need a service worker. Register one only for the web/PWA build.
 if (!Capacitor.isNativePlatform()) {
   registerSW({ immediate: true });
+
+  // Netlify injects a fixed "Powered by Netlify" badge in the bottom-right
+  // corner of free sites. Mark the page so the footer and toast can move above
+  // it instead of being covered by it. Nothing is hidden.
+  const markBadge = () => {
+    if (document.getElementById("nl-badge-frame")) {
+      document.documentElement.classList.add("has-netlify-badge");
+      return true;
+    }
+    return false;
+  };
+
+  if (!markBadge()) {
+    const observer = new MutationObserver(() => {
+      if (markBadge()) observer.disconnect();
+    });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  }
 }
 
 ReactDOM.createRoot(document.getElementById("root")).render(

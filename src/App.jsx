@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowsClockwise,
+  Bell,
   CloudCheck,
   CloudSlash,
   LockSimple,
 } from "@phosphor-icons/react";
 import DaySection from "./components/DaySection";
+import RemindersPanel from "./components/RemindersPanel";
 import SyncPanel from "./components/SyncPanel";
 import TopBar from "./components/TopBar";
 import Toast from "./components/Toast";
@@ -17,8 +19,16 @@ import {
   parseISODate,
   rolloverTasks,
 } from "./lib/dates";
+import {
+  DEFAULT_REMINDERS,
+  REMINDERS_KEY,
+  dueTasksFor,
+  formatReminderTime,
+  normalizeReminders,
+} from "./lib/reminders";
 import { defaultServer, readSyncLink, SYNC_KEY } from "./lib/sync";
 import { nextStamp, normalizeTasks, visibleTasks } from "./lib/tasks";
+import { useReminders } from "./lib/useReminders";
 import { useSync } from "./lib/useSync";
 
 const TASKS_KEY = "weeklist.tasks.v1";
@@ -63,7 +73,12 @@ function prefersReducedMotion() {
 export default function App() {
   const [tasks, setTasks] = useStoredState(TASKS_KEY, () => createSeedTasks());
   const [syncConfig, setSyncConfig] = useStoredState(SYNC_KEY, null);
+  const [reminderValue, setReminderValue] = useStoredState(
+    REMINDERS_KEY,
+    DEFAULT_REMINDERS,
+  );
   const [syncOpen, setSyncOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
   const [theme, setTheme] = useStoredState(THEME_KEY, () =>
     window.matchMedia?.("(prefers-color-scheme: dark)").matches
       ? "dark"
@@ -73,7 +88,12 @@ export default function App() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [expanded, setExpanded] = useState(() => isoDate(new Date()));
   const [undo, setUndo] = useState(null);
+  const reminders = useMemo(
+    () => normalizeReminders(reminderValue),
+    [reminderValue],
+  );
   const sync = useSync(tasks, setTasks, syncConfig);
+  const reminder = useReminders(tasks, reminders);
 
   const visible = useMemo(() => visibleTasks(tasks), [tasks]);
 
@@ -94,6 +114,11 @@ export default function App() {
     }
     return { done, total };
   }, [days, visible]);
+
+  const dueToday = useMemo(
+    () => dueTasksFor(tasks, todayIso).length,
+    [tasks, todayIso],
+  );
 
   // Bring older saved data up to the shape sync expects, without touching
   // anything when it already is.
@@ -447,28 +472,41 @@ export default function App() {
               ? "No tasks this week"
               : `${stats.done} of ${stats.total} done this week`}
           </span>
-          <button
-            type="button"
-            className={`sync-status is-${sync.status}`}
-            onClick={() => setSyncOpen(true)}
-            title={sync.error ?? "Sync across devices"}
-          >
-            {sync.status === "off" ? (
-              <LockSimple size={11} weight="bold" aria-hidden="true" />
-            ) : sync.status === "synced" ? (
-              <CloudCheck size={12} weight="bold" aria-hidden="true" />
-            ) : sync.status === "offline" || sync.status === "error" ? (
-              <CloudSlash size={12} weight="bold" aria-hidden="true" />
-            ) : (
-              <ArrowsClockwise
-                size={12}
-                weight="bold"
-                className="spin"
-                aria-hidden="true"
-              />
-            )}
-            {SYNC_LABEL[sync.status] ?? "Sync"}
-          </button>
+          <div className="footer-actions">
+            <button
+              type="button"
+              className={`reminder-status${reminders.enabled ? " is-on" : ""}`}
+              onClick={() => setRemindersOpen(true)}
+              title="Reminder settings"
+            >
+              <Bell size={12} weight="bold" aria-hidden="true" />
+              {reminders.enabled
+                ? formatReminderTime(reminders.time)
+                : "Remind"}
+            </button>
+            <button
+              type="button"
+              className={`sync-status is-${sync.status}`}
+              onClick={() => setSyncOpen(true)}
+              title={sync.error ?? "Sync across devices"}
+            >
+              {sync.status === "off" ? (
+                <LockSimple size={11} weight="bold" aria-hidden="true" />
+              ) : sync.status === "synced" ? (
+                <CloudCheck size={12} weight="bold" aria-hidden="true" />
+              ) : sync.status === "offline" || sync.status === "error" ? (
+                <CloudSlash size={12} weight="bold" aria-hidden="true" />
+              ) : (
+                <ArrowsClockwise
+                  size={12}
+                  weight="bold"
+                  className="spin"
+                  aria-hidden="true"
+                />
+              )}
+              {SYNC_LABEL[sync.status] ?? "Sync"}
+            </button>
+          </div>
         </footer>
       </div>
 
@@ -482,6 +520,20 @@ export default function App() {
         onConnect={(next) => setSyncConfig(next)}
         onDisable={() => setSyncConfig(null)}
         onSyncNow={() => sync.syncNow()}
+      />
+
+      <RemindersPanel
+        open={remindersOpen}
+        settings={reminders}
+        permission={reminder.permission}
+        error={reminder.error}
+        dueCount={dueToday}
+        nextAt={reminder.nextAt}
+        inexact={reminder.inexact}
+        onClose={() => setRemindersOpen(false)}
+        onChange={setReminderValue}
+        onRequestPermission={reminder.requestPermission}
+        onTest={reminder.sendTest}
       />
 
       <Toast undo={undo} onUndo={applyUndo} />

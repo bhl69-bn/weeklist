@@ -1,3 +1,9 @@
+plugins {
+    // Capacitor plugins target Java 21. Android Studio ships a newer JDK, so
+    // let Gradle fetch a matching toolchain instead of failing the build.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 include ':app'
 
 apply from: 'capacitor.settings.gradle'
