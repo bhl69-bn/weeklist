@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, BellSlash, PaperPlaneTilt, X } from "@phosphor-icons/react";
-import { relativeDay } from "../lib/dates";
+import {
+  ArrowsClockwise,
+  Bell,
+  BellSlash,
+  PaperPlaneTilt,
+  X,
+} from "@phosphor-icons/react";
+import { parseISODate, relativeDay } from "../lib/dates";
 import { formatReminderTime, nextReminderAt } from "../lib/reminders";
 import { isNativeApp } from "../lib/sync";
 
 const PERMISSION_TEXT = {
   granted: "Notifications allowed",
-  denied: "Notifications blocked in system settings",
+  denied: "Blocked — allow Weeklist in Android settings",
   prompt: "Permission will be requested when you turn this on",
-  unsupported: "This browser cannot show notifications",
+  unsupported: "This device cannot show notifications",
 };
 
 export default function RemindersPanel({
@@ -19,18 +25,26 @@ export default function RemindersPanel({
   error,
   dueCount,
   nextAt,
+  scheduled,
   onClose,
   onChange,
   onRequestPermission,
   onAllowExact,
   onTest,
+  onRefresh,
 }) {
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
   const [sent, setSent] = useState(false);
   const [exactBusy, setExactBusy] = useState(false);
   const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
   const native = isNativeApp();
+
+  // App passes a fresh arrow for onClose on every render. Reading it from a
+  // ref keeps the open effect from re-running (which would wipe the "Test
+  // sent" note and any error the moment they appear).
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -51,7 +65,7 @@ export default function RemindersPanel({
     function onKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -79,7 +93,7 @@ export default function RemindersPanel({
       document.body.style.overflow = overflow;
       previous?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -98,35 +112,54 @@ export default function RemindersPanel({
     }
 
     setBusy(true);
-    const result = await onRequestPermission();
-    setBusy(false);
+    try {
+      const result = await onRequestPermission();
 
-    if (result !== "granted") {
-      setLocalError(
-        result === "unsupported"
-          ? "This browser cannot show notifications. The Android app can."
-          : "Notifications are blocked. Allow them in your browser or Android settings, then try again.",
-      );
-      return;
+      if (result !== "granted") {
+        setLocalError(
+          result === "unsupported"
+            ? "This device cannot show notifications."
+            : "Notifications are blocked. Allow them in Android settings, then tap Refresh.",
+        );
+        return;
+      }
+
+      onChange({ ...settings, enabled: true });
+    } finally {
+      setBusy(false);
     }
-
-    onChange({ ...settings, enabled: true });
   }
 
   async function sendTest() {
     if (busy) return;
     setBusy(true);
     setLocalError("");
-    const ok = await onTest();
-    setBusy(false);
-    setSent(ok);
+    try {
+      setSent(await onTest());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refresh() {
+    if (busy) return;
+    setBusy(true);
+    setLocalError("");
+    try {
+      await onRefresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function allowExact() {
     if (exactBusy) return;
     setExactBusy(true);
-    await onAllowExact();
-    setExactBusy(false);
+    try {
+      await onAllowExact();
+    } finally {
+      setExactBusy(false);
+    }
   }
 
   return (
@@ -221,11 +254,37 @@ export default function RemindersPanel({
             : `${dueCount} ${dueCount === 1 ? "task is" : "tasks are"} due today.`}
         </p>
 
+        {native && settings.enabled && (
+          <p
+            className={`reminder-queue${
+              scheduled?.ok && scheduled.items.length > 0 ? "" : " is-empty"
+            }`}
+          >
+            {!scheduled
+              ? "Reading Android's notification queue…"
+              : !scheduled.ok
+                ? `Could not read Android's queue: ${scheduled.error}`
+                : scheduled.items.length > 0
+                  ? `${scheduled.items.length} reminder${
+                      scheduled.items.length === 1 ? "" : "s"
+                    } queued · next ${
+                      scheduled.items[0].date
+                        ? relativeDay(parseISODate(scheduled.items[0].date))
+                        : "soon"
+                    } at ${formatReminderTime(settings.time)}`
+                  : "Android has nothing queued for Weeklist."}
+          </p>
+        )}
+
         {(localError || error) && (
-          <p className="sync-error">{localError || error}</p>
+          <p className="sync-error reminder-error" role="alert">
+            {localError || error}
+          </p>
         )}
         {sent && !localError && (
-          <p className="reminder-sent">Test sent. It should appear shortly.</p>
+          <p className="reminder-sent">
+            Test sent. Look for the Weeklist notification in the tray now.
+          </p>
         )}
 
         <div className="sync-actions">
@@ -237,6 +296,15 @@ export default function RemindersPanel({
           >
             <PaperPlaneTilt size={15} weight="bold" aria-hidden="true" />
             {busy ? "Working…" : "Send test"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={refresh}
+            disabled={busy}
+          >
+            <ArrowsClockwise size={15} weight="bold" aria-hidden="true" />
+            Refresh
           </button>
         </div>
 

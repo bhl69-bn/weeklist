@@ -660,6 +660,17 @@ button {
   border-top: 1px solid var(--border);
 }
 
+.app-version-tag {
+  margin-left: 8px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+}
+
 .footer-actions {
   display: flex;
   flex: none;
@@ -1028,6 +1039,26 @@ button {
 .reminder-exact .sync-hint {
   flex: 1 1 100%;
   margin: 0;
+}
+
+.reminder-queue {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.reminder-queue.is-empty {
+  color: var(--accent-ink);
+}
+
+.reminder-error {
+  margin: 0 0 12px;
+  padding: 9px 10px;
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--accent-ink);
+  border-radius: 6px;
+  background: var(--hover);
 }
 
 .sync-code-row {

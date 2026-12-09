@@ -136,6 +136,15 @@ Open **Remind** in the footer, turn the daily reminder on, and pick a time.
 - Android 13+ asks for notification permission the first time. On Android 12+
   also tap **Allow exact alarms** in the panel — without it the system may hold
   a reminder back by a few minutes or until the phone wakes up.
+- The panel shows what Android actually has queued ("30 reminders queued · next
+  Today at 9:00am") and any error from the system. **Refresh** re-reads that
+  state after you change a system setting. If it says nothing is queued, the
+  reminder is not scheduled and the message explains why.
+- **Send test** posts the notification immediately instead of scheduling one
+  three seconds out, so it cannot be swallowed by an inexact alarm. Every
+  plugin call has a deadline too: if Android stops answering, the panel shows
+  an error instead of sitting on "Working…" forever. The footer shows the
+  installed version (`v1.1.3`) so you can confirm the APK actually updated.
 
 ## Deploy on Netlify
 

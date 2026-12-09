@@ -30,7 +30,9 @@ import { defaultServer, readSyncLink, SYNC_KEY } from "./lib/sync";
 import { nextStamp, normalizeTasks, visibleTasks } from "./lib/tasks";
 import { useReminders } from "./lib/useReminders";
 import { useSync } from "./lib/useSync";
+import pkg from "../package.json";
 
+const APP_VERSION = pkg.version;
 const TASKS_KEY = "weeklist.tasks.v1";
 const THEME_KEY = "weeklist.theme.v1";
 const UNDO_TIMEOUT = 6000;
@@ -467,10 +469,11 @@ export default function App() {
         </main>
 
         <footer className="app-footer">
-          <span>
+          <span className="app-version">
             {stats.total === 0
               ? "No tasks this week"
               : `${stats.done} of ${stats.total} done this week`}
+            <span className="app-version-tag">v{APP_VERSION}</span>
           </span>
           <div className="footer-actions">
             <button
@@ -530,11 +533,13 @@ export default function App() {
         error={reminder.error}
         dueCount={dueToday}
         nextAt={reminder.nextAt}
+        scheduled={reminder.scheduled}
         onClose={() => setRemindersOpen(false)}
         onChange={setReminderValue}
         onRequestPermission={reminder.requestPermission}
         onAllowExact={reminder.allowExactAlarms}
         onTest={reminder.sendTest}
+        onRefresh={reminder.refresh}
       />
 
       <Toast undo={undo} onUndo={applyUndo} />

@@ -1,3 +1,4 @@
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { isoDate } from "./dates.js";
 import { isNativeApp } from "./sync.js";
 
@@ -14,8 +15,33 @@ export const REMINDER_IDS = Array.from(
   (_, index) => 1001 + index,
 );
 export const TEST_REMINDER_ID = 1099;
-const CHANNEL_ID = "weeklist-reminders";
+// v2: a channel's sound/importance cannot be changed after it is created, so a
+// fresh id guarantees the settings below actually take effect on upgrades.
+const CHANNEL_ID = "weeklist-reminders-v2";
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * A plugin call that never answers would otherwise leave the panel stuck on
+ * "Working…" forever, which is exactly what a broken notification feature
+ * looks like. Every bridge call gets a deadline so the UI can recover and say
+ * what happened.
+ */
+function withTimeout(promise, ms, label) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `${label} did not answer. Close Weeklist and open it again, then retry.`,
+          ),
+        ),
+      ms,
+    );
+  });
+
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
 
 export function normalizeReminders(value) {
   return {
@@ -119,10 +145,11 @@ function normalizePermission(state) {
 
 export async function getReminderPermission() {
   if (isNativeApp()) {
-    const { LocalNotifications } = await import(
-      "@capacitor/local-notifications"
+    const status = await withTimeout(
+      LocalNotifications.checkPermissions(),
+      15000,
+      "Checking notification permission",
     );
-    const status = await LocalNotifications.checkPermissions();
     return normalizePermission(status.display);
   }
 
@@ -132,10 +159,12 @@ export async function getReminderPermission() {
 
 export async function requestReminderPermission() {
   if (isNativeApp()) {
-    const { LocalNotifications } = await import(
-      "@capacitor/local-notifications"
+    // The system dialog waits for the user, so allow plenty of time here.
+    const status = await withTimeout(
+      LocalNotifications.requestPermissions(),
+      60000,
+      "Requesting notification permission",
     );
-    const status = await LocalNotifications.requestPermissions();
     return normalizePermission(status.display);
   }
 
@@ -152,10 +181,11 @@ export async function getExactAlarmPermission() {
   if (!isNativeApp()) return "unsupported";
 
   try {
-    const { LocalNotifications } = await import(
-      "@capacitor/local-notifications"
+    const status = await withTimeout(
+      LocalNotifications.checkExactNotificationSetting(),
+      15000,
+      "Checking exact alarms",
     );
-    const status = await LocalNotifications.checkExactNotificationSetting();
     return status?.exact_alarm === "granted" ? "granted" : "denied";
   } catch {
     return "unsupported";
@@ -165,33 +195,70 @@ export async function getExactAlarmPermission() {
 export async function openExactAlarmSettings() {
   if (!isNativeApp()) return "unsupported";
 
-  const { LocalNotifications } = await import(
-    "@capacitor/local-notifications"
+  const status = await withTimeout(
+    LocalNotifications.changeExactNotificationSetting(),
+    120000,
+    "Opening exact alarm settings",
   );
-  const status = await LocalNotifications.changeExactNotificationSetting();
   return status?.exact_alarm === "granted" ? "granted" : "denied";
 }
 
-async function nativeNotifications() {
-  const { LocalNotifications } = await import(
-    "@capacitor/local-notifications"
+/** Whether the native plugin can actually be reached from the WebView. */
+export function hasNotificationPlugin() {
+  return Boolean(
+    globalThis.Capacitor?.Plugins?.LocalNotifications ??
+      (isNativeApp() && LocalNotifications),
   );
-  return LocalNotifications;
 }
 
-async function ensureChannel(LocalNotifications) {
+/**
+ * What the device really has queued. The result is always reported back so the
+ * panel can distinguish "nothing is queued" from "the bridge did not answer".
+ */
+export async function getScheduledReminders() {
+  if (!isNativeApp()) {
+    return { ok: false, items: [], error: "Not the Android app." };
+  }
+
   try {
-    await LocalNotifications.createChannel({
+    const result = await withTimeout(
+      LocalNotifications.getPending(),
+      15000,
+      "Reading Android's queue",
+    );
+    const items = (result?.notifications ?? [])
+      .map((item) => ({
+        id: item.id,
+        date: item.extra?.date ?? null,
+      }))
+      .sort((a, b) => a.id - b.id);
+
+    return { ok: true, items, error: "" };
+  } catch (cause) {
+    return {
+      ok: false,
+      items: [],
+      error: cause?.message ?? "Could not read the queue.",
+    };
+  }
+}
+
+async function ensureChannel() {
+  // A full channel name is required; if this fails, scheduling would silently
+  // target a channel that does not exist and Android would drop the
+  // notification, so let the error reach the panel instead.
+  await withTimeout(
+    LocalNotifications.createChannel({
       id: CHANNEL_ID,
       name: "Daily reminders",
       description: "A daily note about the tasks due today",
       importance: 4,
       visibility: 1,
       vibration: true,
-    });
-  } catch {
-    // Channels are Android-only; other platforms ignore this call.
-  }
+    }),
+    15000,
+    "Creating the notification channel",
+  );
 }
 
 function notificationBase(digest, exact) {
@@ -219,11 +286,13 @@ export async function scheduleNativeReminders(
   now = new Date(),
   { exact = false } = {},
 ) {
-  const LocalNotifications = await nativeNotifications();
-
-  await LocalNotifications.cancel({
-    notifications: REMINDER_IDS.map((id) => ({ id })),
-  });
+  await withTimeout(
+    LocalNotifications.cancel({
+      notifications: REMINDER_IDS.map((id) => ({ id })),
+    }),
+    15000,
+    "Clearing the old reminder queue",
+  );
 
   if (!settings?.enabled) return { nextAt: null, count: 0, inexact: false };
 
@@ -243,38 +312,41 @@ export async function scheduleNativeReminders(
     });
   }
 
-  await ensureChannel(LocalNotifications);
+  await ensureChannel();
 
-  try {
-    const result = await LocalNotifications.schedule({ notifications });
+  const result = await withTimeout(
+    LocalNotifications.schedule({ notifications }),
+    45000,
+    "Scheduling the reminders",
+  );
 
-    return {
-      nextAt: notifications[0].schedule.at,
-      count: notifications.length,
-      inexact: Boolean(result?.warning) || !exact,
-    };
-  } catch (cause) {
-    // Persist whatever the OS accepted before the failure; a permission
-    // problem should reach the panel instead of an empty queue.
-    throw cause;
-  }
+  return {
+    nextAt: notifications[0].schedule.at,
+    count: notifications.length,
+    inexact: Boolean(result?.warning) || !exact,
+  };
 }
 
 export async function showTestReminder(tasks) {
   const digest = buildDailyReminder(tasks, isoDate(new Date()));
 
   if (isNativeApp()) {
-    const LocalNotifications = await nativeNotifications();
-    await ensureChannel(LocalNotifications);
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          ...notificationBase(digest, false),
-          id: TEST_REMINDER_ID,
-          schedule: { at: new Date(Date.now() + 3000) },
-        },
-      ],
-    });
+    await ensureChannel();
+    // No `schedule` means "show it now" in the Android plugin. Going through
+    // AlarmManager for a test is what made it look broken: an inexact alarm
+    // can be held back for many minutes.
+    await withTimeout(
+      LocalNotifications.schedule({
+        notifications: [
+          {
+            ...notificationBase(digest, false),
+            id: TEST_REMINDER_ID,
+          },
+        ],
+      }),
+      20000,
+      "Sending the test notification",
+    );
     return;
   }
 

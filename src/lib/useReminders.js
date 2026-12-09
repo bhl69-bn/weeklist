@@ -4,6 +4,7 @@ import {
   buildDailyReminder,
   getExactAlarmPermission,
   getReminderPermission,
+  getScheduledReminders,
   LAST_REMINDER_KEY,
   nextReminderAt,
   openExactAlarmSettings,
@@ -14,8 +15,6 @@ import {
   showWebNotification,
 } from "./reminders.js";
 import { isNativeApp } from "./sync.js";
-
-const native = isNativeApp();
 
 // A missed browser reminder is still useful for a few hours after the fact.
 const CATCH_UP_MS = 6 * 60 * 60 * 1000;
@@ -45,8 +44,13 @@ function writeLastSent(dateIso) {
  * comes back after the chosen time.
  */
 export function useReminders(tasks, settings) {
+  // Read the platform per render: the Capacitor bridge is injected into the
+  // WebView and can land just after the first module evaluation.
+  const native = isNativeApp();
+
   const [permission, setPermission] = useState("prompt");
   const [exact, setExact] = useState(native ? "unknown" : "unsupported");
+  const [scheduled, setScheduled] = useState(null);
   const [error, setError] = useState("");
   const [nextAt, setNextAt] = useState(null);
   const [wakeTick, setWakeTick] = useState(0);
@@ -115,10 +119,12 @@ export function useReminders(tasks, settings) {
         if (cancelled) return;
 
         setNextAt(result.nextAt);
+        setScheduled(await getScheduledReminders());
         setError("");
       } catch (cause) {
         if (cancelled) return;
         setNextAt(null);
+        setScheduled(await getScheduledReminders());
         setError(cause?.message ?? "Could not schedule reminders.");
       }
     })();
@@ -126,7 +132,7 @@ export function useReminders(tasks, settings) {
     return () => {
       cancelled = true;
     };
-  }, [tasks, settings.enabled, settings.time, wakeTick]);
+  }, [native, tasks, settings.enabled, settings.time, wakeTick]);
 
   // Web: one timer for the next occurrence, plus a catch-up pass when the tab
   // wakes up after the reminder time has already gone by.
@@ -217,17 +223,18 @@ export function useReminders(tasks, settings) {
   }, [exact]);
 
   const sendTest = useCallback(async () => {
-    const result = await requestReminderPermission();
-    permissionRef.current = result;
-    setPermission(result);
-
-    if (result !== "granted") {
-      setError("Allow notifications first, then try again.");
-      return false;
-    }
-
     try {
+      const result = await requestReminderPermission();
+      permissionRef.current = result;
+      setPermission(result);
+
+      if (result !== "granted") {
+        setError("Allow notifications first, then try again.");
+        return false;
+      }
+
       await showTestReminder(tasksRef.current);
+      setScheduled(await getScheduledReminders());
       setError("");
       return true;
     } catch (cause) {
@@ -236,14 +243,32 @@ export function useReminders(tasks, settings) {
     }
   }, []);
 
+  /** Re-read permission, exact alarms, and what Android actually has queued. */
+  const refresh = useCallback(async () => {
+    await refreshPermission();
+    if (!native) return null;
+
+    try {
+      setExact(await getExactAlarmPermission());
+    } catch {
+      // Keep the last known value.
+    }
+
+    const list = await getScheduledReminders();
+    setScheduled(list);
+    return list;
+  }, [native, refreshPermission]);
+
   return {
     permission,
     exact,
     error,
     nextAt,
+    scheduled,
     requestPermission,
     allowExactAlarms,
     sendTest,
+    refresh,
     refreshPermission,
   };
 }

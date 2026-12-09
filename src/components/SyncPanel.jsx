@@ -90,7 +90,10 @@ export default function SyncPanel({
   const [confirmingOff, setConfirmingOff] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
   const native = isNativeApp();
+
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -115,7 +118,7 @@ export default function SyncPanel({
     function onKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -147,7 +150,7 @@ export default function SyncPanel({
       document.body.style.overflow = overflow;
       previous?.focus?.();
     };
-  }, [open, config, onClose]);
+  }, [open, config]);
 
   if (!open) return null;
 
