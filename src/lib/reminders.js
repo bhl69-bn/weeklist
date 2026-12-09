@@ -15,8 +15,10 @@ export const REMINDER_IDS = Array.from(
   (_, index) => 1001 + index,
 );
 export const TEST_REMINDER_ID = 1099;
-// v2: a channel's sound/importance cannot be changed after it is created, so a
-// fresh id guarantees the settings below actually take effect on upgrades.
+// A dedicated channel gives reminders heads-up importance, but a channel the
+// user muted (or one the system refused to create) makes Android drop the
+// notification while every JS call still succeeds. So the channel is only used
+// when it demonstrably exists with a non-zero importance.
 const CHANNEL_ID = "weeklist-reminders-v2";
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -247,29 +249,66 @@ export async function getScheduledReminders() {
   }
 }
 
-async function ensureChannel() {
-  // A full channel name is required; if this fails, scheduling would silently
-  // target a channel that does not exist and Android would drop the
-  // notification, so let the error reach the panel instead.
-  await withTimeout(
-    LocalNotifications.createChannel({
-      id: CHANNEL_ID,
-      name: "Daily reminders",
-      description: "A daily note about the tasks due today",
-      importance: 4,
-      visibility: 1,
-      vibration: true,
-    }),
-    15000,
-    "Creating the notification channel",
-  );
+/** Whether Android still allows Weeklist to post notifications at all. */
+export async function areNotificationsEnabled() {
+  if (!isNativeApp()) return true;
+
+  try {
+    const result = await withTimeout(
+      LocalNotifications.areEnabled(),
+      10000,
+      "Checking Android notifications",
+    );
+    return result?.value !== false;
+  } catch {
+    // A failed probe should not block the reminder flow.
+    return true;
+  }
 }
 
-function notificationBase(digest, exact) {
+/**
+ * Pick the channel to post on. `undefined` means "let the plugin use its own
+ * default channel", which always exists. Android silently drops a notification
+ * whose channel is missing or muted, so a channel is only returned after the
+ * system confirms it is real and audible.
+ */
+async function selectChannel() {
+  try {
+    await withTimeout(
+      LocalNotifications.createChannel({
+        id: CHANNEL_ID,
+        name: "Daily reminders",
+        description: "A daily note about the tasks due today",
+        importance: 4,
+        visibility: 1,
+        vibration: true,
+      }),
+      15000,
+      "Creating the notification channel",
+    );
+
+    const result = await withTimeout(
+      LocalNotifications.listChannels(),
+      15000,
+      "Reading notification channels",
+    );
+    const channel = (result?.channels ?? []).find(
+      (item) => item.id === CHANNEL_ID,
+    );
+
+    if (channel && Number(channel.importance) > 0) return CHANNEL_ID;
+  } catch {
+    // Any channel trouble falls back to the default channel below.
+  }
+
+  return undefined;
+}
+
+function notificationBase(digest, exact, channelId) {
   return {
     title: digest.title,
     body: digest.body,
-    channelId: CHANNEL_ID,
+    ...(channelId ? { channelId } : {}),
     smallIcon: "ic_stat_weeklist",
     iconColor: "#3f6b57",
     // Scheduling an exact alarm while the permission is missing makes the
@@ -300,6 +339,7 @@ export async function scheduleNativeReminders(
 
   if (!settings?.enabled) return { nextAt: null, count: 0, inexact: false };
 
+  const channelId = await selectChannel();
   const first = nextReminderAt(now, settings.time);
 
   const notifications = [];
@@ -309,14 +349,12 @@ export async function scheduleNativeReminders(
     const digest = buildDailyReminder(tasks, isoDate(at));
 
     notifications.push({
-      ...notificationBase(digest, exact),
+      ...notificationBase(digest, exact, channelId),
       id: REMINDER_IDS[index],
       schedule: { at, allowWhileIdle: true },
       extra: { date: isoDate(at) },
     });
   }
-
-  await ensureChannel();
 
   const result = await withTimeout(
     LocalNotifications.schedule({ notifications }),
@@ -335,7 +373,7 @@ export async function showTestReminder(tasks) {
   const digest = buildDailyReminder(tasks, isoDate(new Date()));
 
   if (isNativeApp()) {
-    await ensureChannel();
+    const channelId = await selectChannel();
     // No `schedule` means "show it now" in the Android plugin. Going through
     // AlarmManager for a test is what made it look broken: an inexact alarm
     // can be held back for many minutes.
@@ -343,7 +381,7 @@ export async function showTestReminder(tasks) {
       LocalNotifications.schedule({
         notifications: [
           {
-            ...notificationBase(digest, false),
+            ...notificationBase(digest, false, channelId),
             id: TEST_REMINDER_ID,
           },
         ],

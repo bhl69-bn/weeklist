@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isoDate } from "./dates.js";
 import {
+  areNotificationsEnabled,
   buildDailyReminder,
   getExactAlarmPermission,
   getReminderPermission,
@@ -51,6 +52,7 @@ export function useReminders(tasks, settings) {
   const [permission, setPermission] = useState("prompt");
   const [exact, setExact] = useState(native ? "unknown" : "unsupported");
   const [scheduled, setScheduled] = useState(null);
+  const [systemEnabled, setSystemEnabled] = useState(true);
   const [error, setError] = useState("");
   const [nextAt, setNextAt] = useState(null);
   const [wakeTick, setWakeTick] = useState(0);
@@ -112,6 +114,10 @@ export function useReminders(tasks, settings) {
         const exactState = await getExactAlarmPermission();
         if (cancelled) return;
         setExact(exactState);
+
+        const enabledAtSystem = await areNotificationsEnabled();
+        if (cancelled) return;
+        setSystemEnabled(enabledAtSystem);
 
         const result = await scheduleNativeReminders(settings, tasks, new Date(), {
           exact: exactState === "granted",
@@ -233,6 +239,15 @@ export function useReminders(tasks, settings) {
         return false;
       }
 
+      if (!(await areNotificationsEnabled())) {
+        setSystemEnabled(false);
+        setError(
+          "Android is blocking Weeklist notifications. Open Settings → Apps → Weeklist → Notifications, allow them, then tap Send test again.",
+        );
+        return false;
+      }
+
+      setSystemEnabled(true);
       await showTestReminder(tasksRef.current);
       setScheduled(await getScheduledReminders());
       setError("");
@@ -254,6 +269,8 @@ export function useReminders(tasks, settings) {
       // Keep the last known value.
     }
 
+    setSystemEnabled(await areNotificationsEnabled());
+
     const list = await getScheduledReminders();
     setScheduled(list);
     return list;
@@ -265,6 +282,7 @@ export function useReminders(tasks, settings) {
     error,
     nextAt,
     scheduled,
+    systemEnabled,
     requestPermission,
     allowExactAlarms,
     sendTest,

@@ -31,6 +31,7 @@ export default function RemindersPanel({
   dueCount,
   nextAt,
   scheduled,
+  systemEnabled = true,
   onClose,
   onChange,
   onRequestPermission,
@@ -198,6 +199,14 @@ export default function RemindersPanel({
           that day.
         </p>
 
+        {!native && (
+          <p className="reminder-platform" role="note">
+            This is the website, and a browser tab cannot schedule a reminder
+            for later. Install the Weeklist Android app to be notified while it
+            is closed.
+          </p>
+        )}
+
         <div className="reminder-switch-row">
           <div className="reminder-switch-text">
             <span className="reminder-switch-title">
@@ -260,6 +269,13 @@ export default function RemindersPanel({
               }`
             : `Browser v${pkg.version} · reminders need this tab open`}
         </p>
+
+        {native && !systemEnabled && (
+          <p className="sync-error reminder-error" role="alert">
+            Android is blocking Weeklist notifications. Open Settings → Apps →
+            Weeklist → Notifications and allow them, then tap Refresh.
+          </p>
+        )}
 
         <p className="sync-hint reminder-due">
           {dueCount === 0
@@ -341,7 +357,7 @@ export default function RemindersPanel({
         <p className="sync-note">
           {native
             ? "Android keeps the next 30 days scheduled, so the reminder still arrives when the app is closed."
-            : "In a browser the reminder arrives while this tab is open. Open Weeklist after the reminder time and any missed nudge is shown then."}
+            : "This is the browser version: it can only notify while this tab stays open, and Chrome must be allowed to notify in your system settings. Install the Android app for reminders when it is closed."}
         </p>
       </div>
     </div>

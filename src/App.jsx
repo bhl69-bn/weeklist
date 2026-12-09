@@ -534,6 +534,7 @@ export default function App() {
         dueCount={dueToday}
         nextAt={reminder.nextAt}
         scheduled={reminder.scheduled}
+        systemEnabled={reminder.systemEnabled}
         onClose={() => setRemindersOpen(false)}
         onChange={setReminderValue}
         onRequestPermission={reminder.requestPermission}
