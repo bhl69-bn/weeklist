@@ -133,9 +133,10 @@ Open **Remind** in the footer, turn the daily reminder on, and pick a time.
   is the reliable option for reminders.
 - Completing or deleting tasks rebuilds the Android queue, so the next reminder
   always matches the list.
-- Android 13+ asks for notification permission the first time. On Android 12+
-  also tap **Allow exact alarms** in the panel — without it the system may hold
-  a reminder back by a few minutes or until the phone wakes up.
+- Android 13+ asks for notification permission the first time. Weeklist declares
+  `USE_EXACT_ALARM`, so the system grants exact timing automatically and the
+  reminder is not held back by Doze. If your Android build still hides exact
+  alarms behind a switch, the panel shows **Allow exact alarms** — tap it once.
 - The panel shows what Android actually has queued ("30 reminders queued · next
   Today at 9:00am") and any error from the system. **Refresh** re-reads that
   state after you change a system setting. If it says nothing is queued, the
@@ -143,8 +144,10 @@ Open **Remind** in the footer, turn the daily reminder on, and pick a time.
 - **Send test** posts the notification immediately instead of scheduling one
   three seconds out, so it cannot be swallowed by an inexact alarm. Every
   plugin call has a deadline too: if Android stops answering, the panel shows
-  an error instead of sitting on "Working…" forever. The footer shows the
-  installed version (`v1.1.3`) so you can confirm the APK actually updated.
+  an error instead of sitting on "Working…" forever.
+- The panel names the running build and whether the Android notification
+  service was reached ("Android app v1.1.4 · notification service ready"), and
+  the footer shows the same version, so a stale APK is obvious at a glance.
 
 ## Deploy on Netlify
 

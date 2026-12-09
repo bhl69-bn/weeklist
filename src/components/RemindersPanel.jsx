@@ -7,8 +7,13 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { parseISODate, relativeDay } from "../lib/dates";
-import { formatReminderTime, nextReminderAt } from "../lib/reminders";
+import {
+  formatReminderTime,
+  hasNotificationPlugin,
+  nextReminderAt,
+} from "../lib/reminders";
 import { isNativeApp } from "../lib/sync";
+import pkg from "../../package.json";
 
 const PERMISSION_TEXT = {
   granted: "Notifications allowed",
@@ -246,6 +251,14 @@ export default function RemindersPanel({
             <BellSlash size={13} weight="bold" aria-hidden="true" />
           )}
           {PERMISSION_TEXT[permission] ?? PERMISSION_TEXT.prompt}
+        </p>
+
+        <p className="sync-hint reminder-diag">
+          {native
+            ? `Android app v${pkg.version} · notification service ${
+                hasNotificationPlugin() ? "ready" : "missing"
+              }`
+            : `Browser v${pkg.version} · reminders need this tab open`}
         </p>
 
         <p className="sync-hint reminder-due">

@@ -205,9 +205,13 @@ export async function openExactAlarmSettings() {
 
 /** Whether the native plugin can actually be reached from the WebView. */
 export function hasNotificationPlugin() {
+  const cap = globalThis.Capacitor;
+  if (!cap) return false;
+
   return Boolean(
-    globalThis.Capacitor?.Plugins?.LocalNotifications ??
-      (isNativeApp() && LocalNotifications),
+    cap.PluginHeaders?.some?.(
+      (header) => header.name === "LocalNotifications",
+    ),
   );
 }
 

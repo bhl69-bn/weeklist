@@ -671,6 +671,12 @@ button {
   opacity: 0.75;
 }
 
+.reminder-diag {
+  color: var(--muted);
+  font-size: 10px;
+  opacity: 0.8;
+}
+
 .footer-actions {
   display: flex;
   flex: none;

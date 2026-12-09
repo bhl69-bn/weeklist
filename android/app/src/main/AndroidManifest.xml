@@ -32,4 +32,11 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+      USE_EXACT_ALARM (Android 13+) is granted automatically to things that
+      remind people at a set time, unlike SCHEDULE_EXACT_ALARM which needs a
+      trip through system settings. Weeklist is a daily reminder app distributed
+      outside Play, so it can rely on this and fire on time out of the box.
+    -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>
