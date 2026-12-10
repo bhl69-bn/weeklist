@@ -47,6 +47,9 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
   tasks that have been due for half a day and are still not done. Android
   reminders arrive even when the app is closed; in a browser they work while the
   tab is open.
+- **Home-screen widget (Android)** — a 4×2 widget listing the tasks still due
+  today, including anything carried over from earlier days. It updates as soon
+  as you change the list.
 - **Light and dark** — follows the system on first run, then remembers your
   choice.
 - **Offline first** — the Android app bundles the whole UI; the web version
@@ -150,8 +153,33 @@ midday or pick your own.
   plugin call has a deadline too: if Android stops answering, the panel shows
   an error instead of sitting on "Working…" forever.
 - The panel names the running build and whether the Android notification
-  service was reached ("Android app v1.1.7 · notification service ready"), and
+  service was reached ("Android app v1.1.8 · notification service ready"), and
   the footer shows the same version, so a stale APK is obvious at a glance.
+
+## Home-screen widget (Android)
+
+The app ships a "Weeklist today" widget. Add it from the launcher:
+
+1. Long-press an empty spot on the home screen.
+2. Tap **Widgets**, find **Weeklist**, then drag **Weeklist today** onto the home
+   screen.
+3. Resize it taller to see one more task; a 4×2 tile shows three.
+
+What it shows:
+
+- The date, how many tasks are left today, and how many are already done.
+- Up to three unfinished tasks for today (four in a taller tile), with anything
+  carried over labelled "from Dec 9".
+- A "+N more" line when the list is longer than the tile.
+
+It updates the moment you add, complete, rename, or delete a task in the app.
+At midnight it rolls over by itself (the system's date-change broadcast), so
+yesterday's leftovers keep showing as due today. Tapping the widget opens
+Weeklist. It follows the system light/dark setting.
+
+The widget is drawn by Android from a plain-text snapshot the app writes to its
+private `SharedPreferences`; no task text leaves the device. Checking tasks off
+still happens in the app, and the widget follows immediately.
 
 ## Deploy on Netlify
 
@@ -306,6 +334,11 @@ Tasks and preferences are stored in `localStorage` on your device:
 - `weeklist.reminder.sent.v1` — the key of the last browser nudge (`dateTHH:MM`),
   used to avoid repeating one you already saw
 
+On Android, the home-screen widget also keeps a plain-text snapshot of the task
+list in the app's private `SharedPreferences` (`weeklist_widget`). It is written
+on the device so the launcher can draw the widget, and is never uploaded
+anywhere.
+
 With sync off (the default) nothing leaves the device. With sync on, the app
 uploads an encrypted copy of the task document to your own Netlify site. The
 relay stores ciphertext under an opaque id and receives neither the code nor the
@@ -323,12 +356,14 @@ src/                      React app
   lib/useSync.js          background sync loop
   lib/reminders.js        reminder schedule and notification payloads
   lib/useReminders.js     native schedule, browser timer, permissions
+  lib/widget.js           sends the task snapshot to the Android widget
+  lib/widget-data.js      flattening used by the widget snapshot
   styles.css              design tokens and layout
 netlify/functions/        encrypted sync endpoint (Netlify Blobs)
 android/                  Capacitor Android project
 assets/                   source icon and splash artwork
 docs/                     screenshots
-tests/                    week, reminder, sync, encryption, and function tests
+tests/                    week, reminder, widget, sync, encryption, and function tests
 .github/workflows/        APK build and release automation
 ```
 

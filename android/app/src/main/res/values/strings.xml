@@ -4,4 +4,7 @@
     <string name="title_activity_main">Weeklist</string>
     <string name="package_name">app.weeklist.todo</string>
     <string name="custom_url_scheme">app.weeklist.todo</string>
+    <string name="widget_name">Weeklist today</string>
+    <string name="widget_description">Tasks that are still due today, plus anything waiting from earlier days.</string>
+    <string name="widget_nothing_due">Nothing due today</string>
 </resources>

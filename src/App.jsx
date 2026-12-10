@@ -30,6 +30,7 @@ import { defaultServer, readSyncLink, SYNC_KEY } from "./lib/sync";
 import { nextStamp, normalizeTasks, visibleTasks } from "./lib/tasks";
 import { useReminders } from "./lib/useReminders";
 import { useSync } from "./lib/useSync";
+import { syncWidget } from "./lib/widget";
 import pkg from "../package.json";
 
 const APP_VERSION = pkg.version;
@@ -161,6 +162,24 @@ export default function App() {
   useEffect(() => {
     setTasks((current) => rolloverTasks(current, todayIso));
   }, [todayIso, setTasks]);
+
+  // Keep the Android home-screen widget in step with the list. The short delay
+  // batches the multiple state writes that one edit can produce.
+  useEffect(() => {
+    const timer = window.setTimeout(() => syncWidget(tasks), 250);
+    return () => window.clearTimeout(timer);
+  }, [tasks]);
+
+  // Coming back to the app may have crossed midnight, so refresh the widget's
+  // date and task set even when the list itself did not change.
+  useEffect(() => {
+    function refreshWidget() {
+      if (!document.hidden) syncWidget(tasks);
+    }
+
+    document.addEventListener("visibilitychange", refreshWidget);
+    return () => document.removeEventListener("visibilitychange", refreshWidget);
+  }, [tasks]);
 
   useEffect(() => {
     function refreshNow() {
