@@ -11,10 +11,14 @@ import {
   buildDailyReminder,
   buildReminderDigest,
   dueTasksFor,
+  formatClockTime,
+  formatReminderSchedule,
   formatReminderTime,
   nextReminderAt,
   normalizeReminders,
   parseReminderTime,
+  reminderKey,
+  reminderMoments,
   reminderTimeToday,
 } from "../src/lib/reminders.js";
 
@@ -102,29 +106,59 @@ import {
 /* ---------------- next occurrence ---------------- */
 {
   const morning = new Date(2026, 11, 9, 8, 0);
-  assert.equal(
-    isoDate(nextReminderAt(morning, "09:00")),
-    "2026-12-09",
-    "later today",
-  );
+  const firstUp = nextReminderAt(morning, "09:00");
+  assert.equal(isoDate(firstUp), "2026-12-09", "later today");
+  assert.equal(firstUp.getHours(), 9);
+
+  const between = new Date(2026, 11, 9, 12, 0);
+  const afternoon = nextReminderAt(between, "09:00");
+  assert.equal(isoDate(afternoon), "2026-12-09");
+  assert.equal(afternoon.getHours(), 21, "the second nudge is 12 hours later");
 
   const evening = new Date(2026, 11, 9, 21, 15);
-  assert.equal(
-    isoDate(nextReminderAt(evening, "09:00")),
-    "2026-12-10",
-    "tomorrow once the time has passed",
-  );
+  const tomorrow = nextReminderAt(evening, "09:00");
+  assert.equal(isoDate(tomorrow), "2026-12-10");
+  assert.equal(tomorrow.getHours(), 9, "tomorrow's first nudge");
 
   const exact = new Date(2026, 11, 9, 9, 0, 0, 0);
+  const afterExact = nextReminderAt(exact, "09:00");
   assert.equal(
-    isoDate(nextReminderAt(exact, "09:00")),
-    "2026-12-10",
+    isoDate(afterExact),
+    "2026-12-09",
     "the current minute has already started",
   );
+  assert.equal(afterExact.getHours(), 21);
 
   const later = reminderTimeToday(new Date(2026, 11, 9, 21, 15), "09:00");
   assert.equal(isoDate(later), "2026-12-09");
   assert.equal(later.getHours(), 9);
+
+  const moments = reminderMoments(new Date(2026, 11, 9, 8, 0), "09:00");
+  assert.deepEqual(
+    moments.map((at) => at.getHours()),
+    [9, 21],
+    "two nudges a day",
+  );
+  assert.equal(
+    moments[1].getTime() - moments[0].getTime(),
+    12 * 3600 * 1000,
+    "twelve hours apart",
+  );
+
+  // A late time pushes the second nudge past midnight, which is fine.
+  const late = reminderMoments(new Date(2026, 11, 9, 8, 0), "20:00");
+  assert.equal(isoDate(late[0]), "2026-12-09");
+  assert.equal(isoDate(late[1]), "2026-12-10");
+  assert.equal(late[1].getHours(), 8);
+
+  assert.equal(formatReminderSchedule("09:00"), "9:00am and 9:00pm");
+  assert.equal(formatReminderSchedule("20:30"), "8:30pm and 8:30am");
+  assert.equal(formatClockTime(new Date(2026, 11, 9, 21, 0)), "9:00pm");
+  assert.equal(
+    reminderKey(new Date(2026, 11, 9, 9, 0)),
+    "2026-12-09T09:00",
+    "each nudge has its own dedupe key",
+  );
   console.log("next reminder: ok");
 }
 

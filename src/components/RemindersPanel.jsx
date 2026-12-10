@@ -8,6 +8,8 @@ import {
 } from "@phosphor-icons/react";
 import { parseISODate, relativeDay } from "../lib/dates";
 import {
+  formatClockTime,
+  formatReminderSchedule,
   formatReminderTime,
   hasNotificationPlugin,
   nextReminderAt,
@@ -214,7 +216,7 @@ export default function RemindersPanel({
             </span>
             <span className="reminder-switch-sub">
               {settings.enabled
-                ? `Every day at ${formatReminderTime(settings.time)}`
+                ? `Twice a day at ${formatReminderSchedule(settings.time)}`
                 : "Turn on to get a nudge for due tasks"}
             </span>
           </div>
@@ -247,8 +249,7 @@ export default function RemindersPanel({
           />
           {upcoming && (
             <p className="sync-hint">
-              Next: {relativeDay(upcoming)} at{" "}
-              {formatReminderTime(settings.time)}
+              Next: {relativeDay(upcoming)} at {formatClockTime(upcoming)}
             </p>
           )}
         </div>
@@ -300,7 +301,11 @@ export default function RemindersPanel({
                       scheduled.items[0].date
                         ? relativeDay(parseISODate(scheduled.items[0].date))
                         : "soon"
-                    } at ${formatReminderTime(settings.time)}`
+                    } at ${
+                      scheduled.items[0].at
+                        ? formatClockTime(new Date(scheduled.items[0].at))
+                        : formatReminderTime(settings.time)
+                    }`
                   : "Android has nothing queued for Weeklist."}
           </p>
         )}
@@ -356,7 +361,7 @@ export default function RemindersPanel({
 
         <p className="sync-note">
           {native
-            ? "Android keeps the next 30 days scheduled, so the reminder still arrives when the app is closed."
+            ? "Android keeps two reminders a day scheduled for the next 30 days, so the nudge still arrives when the app is closed."
             : "This is the browser version: it can only notify while this tab stays open, and Chrome must be allowed to notify in your system settings. Install the Android app for reminders when it is closed."}
         </p>
       </div>

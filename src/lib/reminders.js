@@ -7,11 +7,15 @@ export const LAST_REMINDER_KEY = "weeklist.reminder.sent.v1";
 export const DEFAULT_REMINDERS = { enabled: false, time: "09:00" };
 
 // Notification ids are stable so re-scheduling replaces the previous batch
-// instead of stacking duplicates. 1001–1030 covers the next 30 days, which
-// keeps reminders running for a month even if the app is never opened again.
+// instead of stacking duplicates. Two reminders a day for 30 days is 60 slots,
+// which keeps the habit going for a month even if the app is never opened
+// again.
 export const REMINDER_DAYS = 30;
+export const REMINDERS_PER_DAY = 2;
+export const REMINDER_INTERVAL_HOURS = 12;
+export const REMINDER_COUNT = REMINDER_DAYS * REMINDERS_PER_DAY;
 export const REMINDER_IDS = Array.from(
-  { length: REMINDER_DAYS },
+  { length: REMINDER_COUNT },
   (_, index) => 1001 + index,
 );
 export const TEST_REMINDER_ID = 1099;
@@ -68,6 +72,20 @@ export function formatReminderTime(value) {
   return `${display}:${String(minute).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
 }
 
+/** The clock time of a Date, in the same style as the reminder setting. */
+export function formatClockTime(at) {
+  return formatReminderTime(
+    `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`,
+  );
+}
+
+/** "9:00am and 9:00pm" for the two daily nudges. */
+export function formatReminderSchedule(value) {
+  const first = reminderTimeToday(new Date(), value);
+  const second = new Date(first.getTime() + REMINDER_INTERVAL_HOURS * 3600 * 1000);
+  return `${formatClockTime(first)} and ${formatClockTime(second)}`;
+}
+
 /** Today's reminder moment, whether or not it has already passed. */
 export function reminderTimeToday(now, time) {
   const { hour, minute } = parseReminderTime(time);
@@ -76,11 +94,31 @@ export function reminderTimeToday(now, time) {
   return at;
 }
 
-/** The next time the reminder should fire, today or tomorrow. */
+/** The two nudges for the day that starts at `now`: the chosen time + 12h. */
+export function reminderMoments(now, time) {
+  const first = reminderTimeToday(now, time);
+  const second = new Date(
+    first.getTime() + REMINDER_INTERVAL_HOURS * 3600 * 1000,
+  );
+  return [first, second];
+}
+
+/** The next nudge, today or tomorrow. */
 export function nextReminderAt(now, time) {
+  for (const at of reminderMoments(now, time)) {
+    if (at > now) return at;
+  }
+
   const next = reminderTimeToday(now, time);
-  if (next <= now) next.setDate(next.getDate() + 1);
+  next.setDate(next.getDate() + 1);
   return next;
+}
+
+/** Stable key for "this particular nudge already fired". */
+export function reminderKey(at) {
+  return `${isoDate(at)}T${String(at.getHours()).padStart(2, "0")}:${String(
+    at.getMinutes(),
+  ).padStart(2, "0")}`;
 }
 
 /**
@@ -236,6 +274,7 @@ export async function getScheduledReminders() {
       .map((item) => ({
         id: item.id,
         date: item.extra?.date ?? null,
+        at: item.schedule?.at ?? null,
       }))
       .sort((a, b) => a.id - b.id);
 
@@ -343,9 +382,12 @@ export async function scheduleNativeReminders(
   const first = nextReminderAt(now, settings.time);
 
   const notifications = [];
-  for (let index = 0; index < REMINDER_DAYS; index += 1) {
-    const at = new Date(first);
-    at.setDate(first.getDate() + index);
+  for (let index = 0; index < REMINDER_COUNT; index += 1) {
+    // Every slot is 12 hours after the previous one, so each day gets a nudge
+    // at the chosen time and another one half a day later.
+    const at = new Date(
+      first.getTime() + index * REMINDER_INTERVAL_HOURS * 3600 * 1000,
+    );
     const digest = buildDailyReminder(tasks, isoDate(at));
 
     notifications.push({

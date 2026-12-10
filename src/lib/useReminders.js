@@ -9,7 +9,8 @@ import {
   LAST_REMINDER_KEY,
   nextReminderAt,
   openExactAlarmSettings,
-  reminderTimeToday,
+  reminderKey,
+  reminderMoments,
   requestReminderPermission,
   scheduleNativeReminders,
   showTestReminder,
@@ -28,9 +29,9 @@ function readLastSent() {
   }
 }
 
-function writeLastSent(dateIso) {
+function writeLastSent(key) {
   try {
-    window.localStorage.setItem(LAST_REMINDER_KEY, dateIso);
+    window.localStorage.setItem(LAST_REMINDER_KEY, key);
   } catch {
     // Storage can be blocked; reminders still work for this session.
   }
@@ -164,18 +165,25 @@ export function useReminders(tasks, settings) {
       if (stopped) return;
 
       const now = new Date();
-      const today = isoDate(now);
-      if (lastSentRef.current === today) return;
 
-      const at = reminderTimeToday(now, settingsRef.current.time);
-      const late = now.getTime() - at.getTime();
-      if (late < 0 || late > CATCH_UP_MS) return;
+      // There are two nudges a day; deliver the most recent one that is still
+      // within the catch-up window and has not already been shown.
+      for (const at of reminderMoments(now, settingsRef.current.time)) {
+        if (at > now) continue;
 
-      // `deliver` checks the live browser permission, so this also works
-      // before the async permission refresh has landed.
-      if (await deliver(now)) {
-        lastSentRef.current = today;
-        writeLastSent(today);
+        const late = now.getTime() - at.getTime();
+        if (late > CATCH_UP_MS) continue;
+
+        const key = reminderKey(at);
+        if (lastSentRef.current === key) continue;
+
+        // `deliver` checks the live browser permission, so this also works
+        // before the async permission refresh has landed.
+        if (await deliver(now)) {
+          lastSentRef.current = key;
+          writeLastSent(key);
+          return;
+        }
       }
     }
 
@@ -187,8 +195,9 @@ export function useReminders(tasks, settings) {
       timer = window.setTimeout(async () => {
         const now = new Date();
         if (await deliver(now)) {
-          lastSentRef.current = isoDate(now);
-          writeLastSent(lastSentRef.current);
+          const key = reminderKey(now);
+          lastSentRef.current = key;
+          writeLastSent(key);
         }
         arm();
       }, Math.max(1000, next.getTime() - Date.now()));
