@@ -9,7 +9,6 @@ import {
 import { parseISODate, relativeDay } from "../lib/dates";
 import {
   formatClockTime,
-  formatReminderSchedule,
   formatReminderTime,
   hasNotificationPlugin,
   nextReminderAt,
@@ -105,9 +104,11 @@ export default function RemindersPanel({
 
   if (!open) return null;
 
-  const upcoming = settings.enabled
-    ? nextAt ?? nextReminderAt(new Date(), settings.time)
-    : null;
+  const upcoming = !settings.enabled
+    ? null
+    : native
+      ? nextAt
+      : (nextAt ?? nextReminderAt(new Date(), settings.time));
 
   async function toggle() {
     if (busy) return;
@@ -197,8 +198,8 @@ export default function RemindersPanel({
         </header>
 
         <p className="sync-lede">
-          A daily notification at the time you choose, listing the tasks due
-          that day.
+          Weeklist checks once a day and tells you when a task has been due for
+          half a day and is still not done.
         </p>
 
         {!native && (
@@ -212,19 +213,19 @@ export default function RemindersPanel({
         <div className="reminder-switch-row">
           <div className="reminder-switch-text">
             <span className="reminder-switch-title">
-              {settings.enabled ? "Daily reminder on" : "Daily reminder off"}
+              {settings.enabled ? "Overdue reminder on" : "Overdue reminder off"}
             </span>
             <span className="reminder-switch-sub">
               {settings.enabled
-                ? `Twice a day at ${formatReminderSchedule(settings.time)}`
-                : "Turn on to get a nudge for due tasks"}
+                ? `Checks every day at ${formatReminderTime(settings.time)}`
+                : "Turn on to be nudged about tasks left undone"}
             </span>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={settings.enabled}
-            aria-label="Daily reminder"
+            aria-label="Overdue reminder"
             className="reminder-toggle"
             onClick={toggle}
             disabled={busy}
@@ -235,18 +236,34 @@ export default function RemindersPanel({
 
         <div className="field">
           <label className="field-label" htmlFor="reminder-time">
-            Reminder time
+            Check time (optional)
           </label>
           <input
             id="reminder-time"
             type="time"
             className="field-input reminder-time"
             value={settings.time}
+            placeholder="12:00"
             onChange={(event) =>
               onChange({ ...settings, time: event.target.value })
             }
             disabled={!settings.enabled}
           />
+          <p className="sync-hint">
+            {settings.time
+              ? "Clear the time to go back to the automatic midday check."
+              : "Automatic: midday, half a day after the task's date starts."}
+          </p>
+          {settings.time && (
+            <button
+              type="button"
+              className="btn btn-ghost reminder-midday"
+              onClick={() => onChange({ ...settings, time: "" })}
+              disabled={!settings.enabled}
+            >
+              Use midday (automatic)
+            </button>
+          )}
           {upcoming && (
             <p className="sync-hint">
               Next: {relativeDay(upcoming)} at {formatClockTime(upcoming)}
@@ -306,7 +323,7 @@ export default function RemindersPanel({
                         ? formatClockTime(new Date(scheduled.items[0].at))
                         : formatReminderTime(settings.time)
                     }`
-                  : "Android has nothing queued for Weeklist."}
+                  : "No tasks are waiting, so no reminder is scheduled."}
           </p>
         )}
 
@@ -361,7 +378,7 @@ export default function RemindersPanel({
 
         <p className="sync-note">
           {native
-            ? "Android keeps two reminders a day scheduled for the next 30 days, so the nudge still arrives when the app is closed."
+            ? "Android checks once a day and only notifies you about tasks that are still open, so a finished day stays quiet."
             : "This is the browser version: it can only notify while this tab stays open, and Chrome must be allowed to notify in your system settings. Install the Android app for reminders when it is closed."}
         </p>
       </div>

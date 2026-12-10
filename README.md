@@ -43,9 +43,10 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 - **Live details** — today's time updates while the app is open; other days show
   "Tomorrow", "Yesterday", or how far away they are.
 - **Progress** — per-day counts and a thin week-progress bar.
-- **Reminders (optional)** — choose a time and get two nudges a day, 12 hours
-  apart, each listing the tasks due that day. Android reminders arrive even when
-  the app is closed; in a browser they work while the tab is open.
+- **Reminders (optional)** — Weeklist checks once a day and nudges you about
+  tasks that have been due for half a day and are still not done. Android
+  reminders arrive even when the app is closed; in a browser they work while the
+  tab is open.
 - **Light and dark** — follows the system on first run, then remembers your
   choice.
 - **Offline first** — the Android app bundles the whole UI; the web version
@@ -115,21 +116,23 @@ tasks — you can create a new code and pair again.
 
 ## Reminders
 
-Open **Remind** in the footer, turn the reminder on, and pick a time. You get a
-nudge at that time and another one 12 hours later.
+Open **Remind** in the footer and turn the overdue reminder on. Weeklist checks
+once a day at midday — half a day after the task's day starts — and notifies you
+about tasks that are still open. A check time is optional; leave it empty for
+midday or pick your own.
 
 <p align="center">
   <img src="docs/screenshot-reminders.png" width="300" alt="The Weeklist reminder panel, with a time picker and notification permission" />
 </p>
 
 - On Android the schedule is kept by the system, so notifications arrive even
-  when the app is closed. Weeklist keeps two nudges a day queued for the next 30
-  days, so it keeps reminding you for a month without opening the app. Each
-  notification names up to three tasks due that day and adds a “+N more” count.
-- The reminders are genuinely twice-daily: if nothing is due they still say so,
-  which means an empty list never looks like a broken reminder.
+  when the app is closed. Weeklist queues the next 30 daily checks, so it keeps
+  reminding you for a month without opening the app. Each notification names up
+  to three tasks that are still waiting and adds a “+N more” count.
+- Only unfinished tasks are included. A day where everything is done produces
+  no notification at all, and the panel says "No tasks are waiting".
 - In the browser, notifications work while the Weeklist tab is open. If you
-  open the tab after your reminder time, the missed reminder is shown then.
+  open the tab after a check time, the missed reminder is shown then.
   Browsers cannot wake a closed tab without a push service, so the Android app
   is the reliable option for reminders.
 - Completing or deleting tasks rebuilds the Android queue, so the next reminder
@@ -138,16 +141,16 @@ nudge at that time and another one 12 hours later.
   `USE_EXACT_ALARM`, so the system grants exact timing automatically and the
   reminder is not held back by Doze. If your Android build still hides exact
   alarms behind a switch, the panel shows **Allow exact alarms** — tap it once.
-- The panel shows what Android actually has queued ("60 reminders queued · next
-  Today at 9:00am") and any error from the system. **Refresh** re-reads that
-  state after you change a system setting. If it says nothing is queued, the
-  reminder is not scheduled and the message explains why.
+- The panel shows what Android actually has queued ("12 reminders queued · next
+  Today at 12:00pm") and any error from the system. **Refresh** re-reads that
+  state after you change a system setting. If it says nothing is queued, no
+  tasks are waiting and the message says so.
 - **Send test** posts the notification immediately instead of scheduling one
   three seconds out, so it cannot be swallowed by an inexact alarm. Every
   plugin call has a deadline too: if Android stops answering, the panel shows
   an error instead of sitting on "Working…" forever.
 - The panel names the running build and whether the Android notification
-  service was reached ("Android app v1.1.4 · notification service ready"), and
+  service was reached ("Android app v1.1.7 · notification service ready"), and
   the footer shows the same version, so a stale APK is obvious at a glance.
 
 ## Deploy on Netlify
@@ -297,7 +300,9 @@ Tasks and preferences are stored in `localStorage` on your device:
   is carried over, and `deleted` is a tombstone that lets deletions sync
 - `weeklist.theme.v1` — `"light"` or `"dark"`
 - `weeklist.sync.v1` — `{ server, code }`, only when sync is enabled
-- `weeklist.reminders.v1` — `{ enabled, time }`, only when reminders are set
+- `weeklist.reminders.v2` — `{ enabled, time }`; an empty `time` means the
+  automatic midday check. The old `weeklist.reminders.v1` value is read once and
+  migrated (its forced clock time is dropped)
 - `weeklist.reminder.sent.v1` — the key of the last browser nudge (`dateTHH:MM`),
   used to avoid repeating one you already saw
 

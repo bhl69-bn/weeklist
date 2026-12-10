@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isoDate } from "./dates.js";
 import {
   areNotificationsEnabled,
-  buildDailyReminder,
+  buildReminderDigest,
   getExactAlarmPermission,
   getReminderPermission,
   getScheduledReminders,
@@ -10,7 +10,7 @@ import {
   nextReminderAt,
   openExactAlarmSettings,
   reminderKey,
-  reminderMoments,
+  reminderTimeToday,
   requestReminderPermission,
   scheduleNativeReminders,
   showTestReminder,
@@ -149,8 +149,11 @@ export function useReminders(tasks, settings) {
     let stopped = false;
     let timer;
 
+    // Returns true only when a notification was actually shown. Nothing is
+    // shown on a day where every task is already done.
     async function deliver(date) {
-      const digest = buildDailyReminder(tasksRef.current, isoDate(date));
+      const digest = buildReminderDigest(tasksRef.current, isoDate(date));
+      if (!digest) return false;
 
       try {
         await showWebNotification(digest);
@@ -165,25 +168,20 @@ export function useReminders(tasks, settings) {
       if (stopped) return;
 
       const now = new Date();
+      const at = reminderTimeToday(now, settingsRef.current.time);
 
-      // There are two nudges a day; deliver the most recent one that is still
-      // within the catch-up window and has not already been shown.
-      for (const at of reminderMoments(now, settingsRef.current.time)) {
-        if (at > now) continue;
+      // Only the most recent check can be caught up, and only for a few hours.
+      if (at > now) return;
+      if (now.getTime() - at.getTime() > CATCH_UP_MS) return;
 
-        const late = now.getTime() - at.getTime();
-        if (late > CATCH_UP_MS) continue;
+      const key = reminderKey(at);
+      if (lastSentRef.current === key) return;
 
-        const key = reminderKey(at);
-        if (lastSentRef.current === key) continue;
-
-        // `deliver` checks the live browser permission, so this also works
-        // before the async permission refresh has landed.
-        if (await deliver(now)) {
-          lastSentRef.current = key;
-          writeLastSent(key);
-          return;
-        }
+      // `deliver` checks the live browser permission, so this also works
+      // before the async permission refresh has landed.
+      if (await deliver(now)) {
+        lastSentRef.current = key;
+        writeLastSent(key);
       }
     }
 

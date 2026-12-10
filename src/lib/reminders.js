@@ -2,18 +2,43 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { isoDate } from "./dates.js";
 import { isNativeApp } from "./sync.js";
 
-export const REMINDERS_KEY = "weeklist.reminders.v1";
+export const REMINDERS_KEY = "weeklist.reminders.v2";
+const LEGACY_REMINDERS_KEY = "weeklist.reminders.v1";
 export const LAST_REMINDER_KEY = "weeklist.reminder.sent.v1";
-export const DEFAULT_REMINDERS = { enabled: false, time: "09:00" };
+export const DEFAULT_REMINDERS = { enabled: false, time: "" };
+
+/**
+ * Reads the saved reminder switch. The previous build forced a clock time, so
+ * the stored time is dropped during the one-time migration and the automatic
+ * midday check takes over; only the on/off choice carries over.
+ */
+export function loadReminderSettings() {
+  try {
+    const stored = window.localStorage.getItem(REMINDERS_KEY);
+    if (stored !== null) return normalizeReminders(JSON.parse(stored));
+
+    const legacy = window.localStorage.getItem(LEGACY_REMINDERS_KEY);
+    if (legacy !== null) {
+      return normalizeReminders({ enabled: JSON.parse(legacy)?.enabled, time: "" });
+    }
+  } catch {
+    // Unreadable or blocked storage falls back to the default below.
+  }
+
+  return DEFAULT_REMINDERS;
+}
+
+// The check itself is the interesting part: a task is nudged once it has been
+// due for half a day and is still open. Midday is when a calendar day is half
+// over, so that is the default check time. A custom time is optional.
+export const HALF_DAY_HOURS = 12;
+export const DEFAULT_REMINDER_TIME = "12:00";
 
 // Notification ids are stable so re-scheduling replaces the previous batch
-// instead of stacking duplicates. Two reminders a day for 30 days is 60 slots,
-// which keeps the habit going for a month even if the app is never opened
-// again.
+// instead of stacking duplicates. One check per day for 30 days keeps the
+// reminders going for a month even if the app is never opened again.
 export const REMINDER_DAYS = 30;
-export const REMINDERS_PER_DAY = 2;
-export const REMINDER_INTERVAL_HOURS = 12;
-export const REMINDER_COUNT = REMINDER_DAYS * REMINDERS_PER_DAY;
+export const REMINDER_COUNT = REMINDER_DAYS;
 export const REMINDER_IDS = Array.from(
   { length: REMINDER_COUNT },
   (_, index) => 1001 + index,
@@ -52,17 +77,22 @@ function withTimeout(promise, ms, label) {
 export function normalizeReminders(value) {
   return {
     enabled: Boolean(value?.enabled),
-    time: TIME_RE.test(value?.time ?? "")
-      ? value.time
-      : DEFAULT_REMINDERS.time,
+    // An empty time means "use the automatic midday check"; a valid clock time
+    // is an optional override.
+    time: TIME_RE.test(value?.time ?? "") ? value.time : "",
   };
 }
 
+/** The time the daily check actually runs at, automatic when unset. */
+export function effectiveReminderTime(value) {
+  return TIME_RE.test(value ?? "") ? value : DEFAULT_REMINDER_TIME;
+}
+
 export function parseReminderTime(value) {
-  const match = TIME_RE.exec(value ?? "");
+  const match = TIME_RE.exec(effectiveReminderTime(value));
   return match
     ? { hour: Number(match[1]), minute: Number(match[2]) }
-    : { hour: 9, minute: 0 };
+    : { hour: 12, minute: 0 };
 }
 
 /** "09:00" → "9:00am", matching the clock style used in the day headings. */
@@ -79,14 +109,7 @@ export function formatClockTime(at) {
   );
 }
 
-/** "9:00am and 9:00pm" for the two daily nudges. */
-export function formatReminderSchedule(value) {
-  const first = reminderTimeToday(new Date(), value);
-  const second = new Date(first.getTime() + REMINDER_INTERVAL_HOURS * 3600 * 1000);
-  return `${formatClockTime(first)} and ${formatClockTime(second)}`;
-}
-
-/** Today's reminder moment, whether or not it has already passed. */
+/** Today's check moment, whether or not it has already passed. */
 export function reminderTimeToday(now, time) {
   const { hour, minute } = parseReminderTime(time);
   const at = new Date(now);
@@ -94,27 +117,14 @@ export function reminderTimeToday(now, time) {
   return at;
 }
 
-/** The two nudges for the day that starts at `now`: the chosen time + 12h. */
-export function reminderMoments(now, time) {
-  const first = reminderTimeToday(now, time);
-  const second = new Date(
-    first.getTime() + REMINDER_INTERVAL_HOURS * 3600 * 1000,
-  );
-  return [first, second];
-}
-
-/** The next nudge, today or tomorrow. */
+/** The next daily check, today or tomorrow. */
 export function nextReminderAt(now, time) {
-  for (const at of reminderMoments(now, time)) {
-    if (at > now) return at;
-  }
-
   const next = reminderTimeToday(now, time);
-  next.setDate(next.getDate() + 1);
+  if (next <= now) next.setDate(next.getDate() + 1);
   return next;
 }
 
-/** Stable key for "this particular nudge already fired". */
+/** Stable key for "this particular check already fired". */
 export function reminderKey(at) {
   return `${isoDate(at)}T${String(at.getHours()).padStart(2, "0")}:${String(
     at.getMinutes(),
@@ -163,9 +173,9 @@ export function buildReminderDigest(tasks, dateIso) {
 }
 
 /**
- * The payload for the daily reminder. It always returns something so a day
- * without tasks still produces the notification the user asked for — an empty
- * schedule is indistinguishable from a broken one.
+ * A payload that always says something, used by the Send test button so the
+ * test works even on a clear day. Real reminders stay quiet when nothing is
+ * waiting.
  */
 export function buildDailyReminder(tasks, dateIso) {
   return (
@@ -383,12 +393,12 @@ export async function scheduleNativeReminders(
 
   const notifications = [];
   for (let index = 0; index < REMINDER_COUNT; index += 1) {
-    // Every slot is 12 hours after the previous one, so each day gets a nudge
-    // at the chosen time and another one half a day later.
-    const at = new Date(
-      first.getTime() + index * REMINDER_INTERVAL_HOURS * 3600 * 1000,
-    );
-    const digest = buildDailyReminder(tasks, isoDate(at));
+    // One check a day, halfway through it. Days with nothing open get no
+    // notification at all - a nudge only ever means "this is still waiting".
+    const at = new Date(first);
+    at.setDate(first.getDate() + index);
+    const digest = buildReminderDigest(tasks, isoDate(at));
+    if (!digest) continue;
 
     notifications.push({
       ...notificationBase(digest, exact, channelId),
@@ -405,7 +415,7 @@ export async function scheduleNativeReminders(
   );
 
   return {
-    nextAt: notifications[0].schedule.at,
+    nextAt: notifications[0]?.schedule.at ?? null,
     count: notifications.length,
     inexact: Boolean(result?.warning) || !exact,
   };

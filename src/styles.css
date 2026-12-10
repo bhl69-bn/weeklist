@@ -1017,6 +1017,12 @@ button {
   opacity: 0.55;
 }
 
+.reminder-midday {
+  margin-top: 6px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
 .reminder-permission {
   display: flex;
   align-items: center;

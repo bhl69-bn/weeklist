@@ -20,10 +20,10 @@ import {
   rolloverTasks,
 } from "./lib/dates";
 import {
-  DEFAULT_REMINDERS,
   REMINDERS_KEY,
   dueTasksFor,
   formatReminderTime,
+  loadReminderSettings,
   normalizeReminders,
 } from "./lib/reminders";
 import { defaultServer, readSyncLink, SYNC_KEY } from "./lib/sync";
@@ -77,7 +77,7 @@ export default function App() {
   const [syncConfig, setSyncConfig] = useStoredState(SYNC_KEY, null);
   const [reminderValue, setReminderValue] = useStoredState(
     REMINDERS_KEY,
-    DEFAULT_REMINDERS,
+    loadReminderSettings,
   );
   const [syncOpen, setSyncOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);

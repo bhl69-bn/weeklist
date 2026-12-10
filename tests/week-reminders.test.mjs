@@ -11,14 +11,14 @@ import {
   buildDailyReminder,
   buildReminderDigest,
   dueTasksFor,
+  effectiveReminderTime,
   formatClockTime,
-  formatReminderSchedule,
   formatReminderTime,
+  loadReminderSettings,
   nextReminderAt,
   normalizeReminders,
   parseReminderTime,
   reminderKey,
-  reminderMoments,
   reminderTimeToday,
 } from "../src/lib/reminders.js";
 
@@ -85,79 +85,97 @@ import {
     enabled: true,
     time: "18:45",
   });
+  assert.deepEqual(normalizeReminders({ enabled: true, time: "" }), {
+    enabled: true,
+    time: "",
+  });
   assert.deepEqual(normalizeReminders({ enabled: 1, time: "99:99" }), {
     enabled: true,
-    time: "09:00",
+    time: "",
   });
   assert.deepEqual(normalizeReminders(null), {
     enabled: false,
-    time: "09:00",
+    time: "",
   });
 
   assert.deepEqual(parseReminderTime("07:05"), { hour: 7, minute: 5 });
-  assert.deepEqual(parseReminderTime("nope"), { hour: 9, minute: 0 });
+  assert.deepEqual(parseReminderTime("nope"), { hour: 12, minute: 0 });
   assert.equal(formatReminderTime("07:05"), "7:05am");
   assert.equal(formatReminderTime("00:00"), "12:00am");
   assert.equal(formatReminderTime("12:30"), "12:30pm");
   assert.equal(formatReminderTime("18:45"), "6:45pm");
+  assert.equal(formatReminderTime(""), "12:00pm", "automatic midday");
+  assert.equal(effectiveReminderTime(""), "12:00");
+  assert.equal(effectiveReminderTime("08:15"), "08:15");
   console.log("reminder settings: ok");
 }
 
-/* ---------------- next occurrence ---------------- */
+/* ---------------- saved settings migration ---------------- */
+{
+  const store = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, value),
+      removeItem: (key) => store.delete(key),
+    },
+  };
+
+  // The old build always stored a clock time; it is dropped on migration so
+  // the automatic midday check applies, while the switch stays on.
+  store.set(
+    "weeklist.reminders.v1",
+    JSON.stringify({ enabled: true, time: "09:00" }),
+  );
+  assert.deepEqual(loadReminderSettings(), { enabled: true, time: "" });
+
+  // Once migrated, a deliberately chosen time is respected.
+  store.set(
+    "weeklist.reminders.v2",
+    JSON.stringify({ enabled: true, time: "18:30" }),
+  );
+  assert.deepEqual(loadReminderSettings(), { enabled: true, time: "18:30" });
+
+  store.clear();
+  assert.deepEqual(loadReminderSettings(), { enabled: false, time: "" });
+
+  delete globalThis.window;
+  console.log("saved settings: ok");
+}
+
+/* ---------------- half-day check ---------------- */
 {
   const morning = new Date(2026, 11, 9, 8, 0);
-  const firstUp = nextReminderAt(morning, "09:00");
-  assert.equal(isoDate(firstUp), "2026-12-09", "later today");
-  assert.equal(firstUp.getHours(), 9);
+  const firstUp = nextReminderAt(morning, "");
+  assert.equal(isoDate(firstUp), "2026-12-09", "today's check is still ahead");
+  assert.equal(firstUp.getHours(), 12, "midday when no time is chosen");
 
-  const between = new Date(2026, 11, 9, 12, 0);
-  const afternoon = nextReminderAt(between, "09:00");
-  assert.equal(isoDate(afternoon), "2026-12-09");
-  assert.equal(afternoon.getHours(), 21, "the second nudge is 12 hours later");
-
-  const evening = new Date(2026, 11, 9, 21, 15);
-  const tomorrow = nextReminderAt(evening, "09:00");
+  const afternoon = new Date(2026, 11, 9, 13, 30);
+  const tomorrow = nextReminderAt(afternoon, "");
   assert.equal(isoDate(tomorrow), "2026-12-10");
-  assert.equal(tomorrow.getHours(), 9, "tomorrow's first nudge");
+  assert.equal(tomorrow.getHours(), 12, "tomorrow's check");
 
-  const exact = new Date(2026, 11, 9, 9, 0, 0, 0);
-  const afterExact = nextReminderAt(exact, "09:00");
+  const exact = new Date(2026, 11, 9, 12, 0, 0, 0);
   assert.equal(
-    isoDate(afterExact),
-    "2026-12-09",
+    isoDate(nextReminderAt(exact, "")),
+    "2026-12-10",
     "the current minute has already started",
   );
-  assert.equal(afterExact.getHours(), 21);
 
-  const later = reminderTimeToday(new Date(2026, 11, 9, 21, 15), "09:00");
+  // An optional time overrides the automatic midday check.
+  const early = nextReminderAt(morning, "09:00");
+  assert.equal(isoDate(early), "2026-12-09");
+  assert.equal(early.getHours(), 9);
+
+  const later = reminderTimeToday(new Date(2026, 11, 9, 21, 15), "");
   assert.equal(isoDate(later), "2026-12-09");
-  assert.equal(later.getHours(), 9);
+  assert.equal(later.getHours(), 12);
 
-  const moments = reminderMoments(new Date(2026, 11, 9, 8, 0), "09:00");
-  assert.deepEqual(
-    moments.map((at) => at.getHours()),
-    [9, 21],
-    "two nudges a day",
-  );
+  assert.equal(formatClockTime(new Date(2026, 11, 9, 12, 0)), "12:00pm");
   assert.equal(
-    moments[1].getTime() - moments[0].getTime(),
-    12 * 3600 * 1000,
-    "twelve hours apart",
-  );
-
-  // A late time pushes the second nudge past midnight, which is fine.
-  const late = reminderMoments(new Date(2026, 11, 9, 8, 0), "20:00");
-  assert.equal(isoDate(late[0]), "2026-12-09");
-  assert.equal(isoDate(late[1]), "2026-12-10");
-  assert.equal(late[1].getHours(), 8);
-
-  assert.equal(formatReminderSchedule("09:00"), "9:00am and 9:00pm");
-  assert.equal(formatReminderSchedule("20:30"), "8:30pm and 8:30am");
-  assert.equal(formatClockTime(new Date(2026, 11, 9, 21, 0)), "9:00pm");
-  assert.equal(
-    reminderKey(new Date(2026, 11, 9, 9, 0)),
-    "2026-12-09T09:00",
-    "each nudge has its own dedupe key",
+    reminderKey(new Date(2026, 11, 9, 12, 0)),
+    "2026-12-09T12:00",
+    "one key per daily check",
   );
   console.log("next reminder: ok");
 }
