@@ -31,7 +31,12 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # The runner image already ships the Android SDK and accepted licenses.
+      # Only refresh platform-tools: the old "tools" package that this action
+      # installed by default no longer exists in recent cmdline-tools.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
 
       - name: Install dependencies
         run: npm ci
