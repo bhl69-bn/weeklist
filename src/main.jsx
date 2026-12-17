@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Capacitor } from "@capacitor/core";
 import { registerSW } from "virtual:pwa-register";
+import { isDesktopApp } from "./lib/sync";
 import "@fontsource/roboto/latin-400.css";
 import "@fontsource/roboto/latin-500.css";
 import "@fontsource/roboto/latin-700.css";
@@ -9,9 +10,10 @@ import "@fontsource/roboto/latin-900.css";
 import "./styles.css";
 import App from "./App";
 
-// The Android app already ships every asset inside the APK, so it does not
-// need a service worker. Register one only for the web/PWA build.
-if (!Capacitor.isNativePlatform()) {
+// The Android app already ships every asset inside the APK, and the desktop app
+// loads them from disk, so neither needs a service worker. Register one only
+// for the web/PWA build.
+if (!Capacitor.isNativePlatform() && !isDesktopApp()) {
   registerSW({ immediate: true });
 
   // Netlify injects a fixed "Powered by Netlify" badge in the bottom-right

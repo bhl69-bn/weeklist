@@ -3,6 +3,8 @@ node_modules/
 
 # Build output
 dist/
+dist-desktop/
+release/
 
 # Local-only copies of the previous app, kept out of the public repo
 archive/

@@ -13,7 +13,7 @@ import {
   hasNotificationPlugin,
   nextReminderAt,
 } from "../lib/reminders";
-import { isNativeApp } from "../lib/sync";
+import { isDesktopApp, isNativeApp } from "../lib/sync";
 import pkg from "../../package.json";
 
 const PERMISSION_TEXT = {
@@ -47,6 +47,7 @@ export default function RemindersPanel({
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
   const native = isNativeApp();
+  const desktop = isDesktopApp();
 
   // App passes a fresh arrow for onClose on every render. Reading it from a
   // ref keeps the open effect from re-running (which would wipe the "Test
@@ -202,7 +203,7 @@ export default function RemindersPanel({
           half a day and is still not done.
         </p>
 
-        {!native && (
+        {!native && !desktop && (
           <p className="reminder-platform" role="note">
             This is the website, and a browser tab cannot schedule a reminder
             for later. Install the Weeklist Android app to be notified while it
@@ -285,7 +286,9 @@ export default function RemindersPanel({
             ? `Android app v${pkg.version} · notification service ${
                 hasNotificationPlugin() ? "ready" : "missing"
               }`
-            : `Browser v${pkg.version} · reminders need this tab open`}
+            : desktop
+              ? `Desktop app v${pkg.version} · reminders need the app open`
+              : `Browser v${pkg.version} · reminders need this tab open`}
         </p>
 
         {native && !systemEnabled && (
@@ -379,7 +382,9 @@ export default function RemindersPanel({
         <p className="sync-note">
           {native
             ? "Android checks once a day and only notifies you about tasks that are still open, so a finished day stays quiet."
-            : "This is the browser version: it can only notify while this tab stays open, and Chrome must be allowed to notify in your system settings. Install the Android app for reminders when it is closed."}
+            : desktop
+              ? "The desktop app can only notify while it is open. Install the Android app for reminders when it is closed."
+              : "This is the browser version: it can only notify while this tab stays open, and Chrome must be allowed to notify in your system settings. Install the Android app for reminders when it is closed."}
         </p>
       </div>
     </div>

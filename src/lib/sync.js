@@ -40,6 +40,13 @@ export function isNativeApp() {
   return Boolean(globalThis.Capacitor?.isNativePlatform?.());
 }
 
+/** True inside the Electron desktop build (file:// page, no Capacitor). */
+export function isDesktopApp() {
+  return (
+    typeof navigator !== "undefined" && /\bElectron\//.test(navigator.userAgent)
+  );
+}
+
 export function normalizeServer(input) {
   let value = String(input ?? "").trim();
   if (!value) return "";

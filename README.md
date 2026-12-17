@@ -1,7 +1,7 @@
 # Weeklist
 
-A calm, weekly to-do list for Android and the web. The whole week lives on one
-page: seven stacked days, one open at a time, with today marked by a small
+A calm, weekly to-do list for Android, Windows, and the web. The whole week lives
+on one page: seven stacked days, one open at a time, with today marked by a small
 orange dot. Everything is stored on your device, and an optional encrypted sync
 keeps your laptop and phone on the same list — no account, no tracking.
 
@@ -30,6 +30,31 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 > key, which means updates install over the previous version without losing
 > your tasks.
 
+## Download for Windows
+
+Weeklist for Windows is a real desktop app, not a browser tab: its own window,
+its own icon in the taskbar, and its tasks saved on the PC. It runs on Windows
+10 and 11 (64-bit).
+
+1. Download `Weeklist-Setup-<version>.exe` from the Releases page and run it.
+2. Windows SmartScreen may warn you because the installer is not code-signed.
+   Choose **More info → Run anyway**.
+3. Open Weeklist from the Start menu or the desktop shortcut.
+
+There is also `Weeklist-<version>-portable.exe` for a USB stick or a PC where
+you cannot install anything. It keeps tasks in the same profile folder as the
+installed build (`%APPDATA%\Weeklist`), so both variants show the same list and
+one sync pairing covers both.
+
+To move tasks between the PC and the phone, open **Saved on this device** in the
+footer, then either **Create a sync code** on one device and **Connect** with the
+same code on the other. Sync works out of the box against the default server, so
+no setup is needed beyond the code.
+
+<p align="center">
+  <img src="docs/screenshot-desktop.png" width="560" alt="Weeklist running as the Windows desktop app" />
+</p>
+
 ## Features
 
 - **Weekly view** — Saturday to Friday, with previous/next week navigation and a
@@ -50,6 +75,9 @@ version tag is pushed. Android 8.0 (API 26) or newer is required.
 - **Home-screen widget (Android)** — a 4×2 widget listing the tasks still due
   today, including anything carried over from earlier days. It updates as soon
   as you change the list.
+- **Desktop app (Windows)** — the same list in its own window, with an installer
+  and a portable EXE, remembering its size and position. Tasks live in the app's
+  own profile folder, and sync pairs it with the phone the same way.
 - **Light and dark** — follows the system on first run, then remembers your
   choice.
 - **Offline first** — the Android app bundles the whole UI; the web version
@@ -259,10 +287,50 @@ VITE_SYNC_SERVER=https://your-site.netlify.app npm run android:sync
 
 Without it, the sync panel asks for the site URL once.
 
+## Build the desktop app
+
+The Windows app is an [Electron](https://www.electronjs.org/) window around the
+same web build. It needs Node 22+ and nothing else — Electron and
+electron-builder are in `devDependencies`.
+
+```bash
+npm install
+npm run desktop        # build + open the app from the source tree
+npm run desktop:dist   # build the installer and the portable EXE
+```
+
+`npm run desktop` builds into `dist-desktop/` with relative asset paths (so the
+page loads from `file://`) and starts Electron. `npm run desktop:dist` then
+produces, in `release/`:
+
+- `Weeklist-Setup-<version>.exe` — NSIS installer with Start-menu and desktop
+  shortcuts
+- `Weeklist-<version>-portable.exe` — single-file portable build
+
+The desktop build has no service worker: assets ship inside the app and
+`localStorage` is stored in the app's profile folder
+(`%APPDATA%\Weeklist`). Window size and position are remembered in
+`window-state.json` in that folder.
+
+The default sync server comes from `.env.desktop`:
+
+```
+VITE_SYNC_SERVER=https://myweeklist.netlify.app
+```
+
+Point it at your own Netlify site if you host Weeklist yourself, or leave it out
+to have the sync panel ask for the URL once.
+
+The installer is not code-signed, so Windows SmartScreen shows a warning on
+other machines. Signing requires a paid certificate; everything else about the
+build is free.
+
 ## Releasing a new APK
 
 The workflow in `.github/workflows/android.yml` builds the APK on every push and
 publishes a signed APK to GitHub Releases when a `v*` tag is pushed.
+`.github/workflows/desktop.yml` builds the Windows installer and portable EXE and
+attaches them to the same release.
 
 ### 1. Create a signing key (once)
 
@@ -360,11 +428,13 @@ src/                      React app
   lib/widget-data.js      flattening used by the widget snapshot
   styles.css              design tokens and layout
 netlify/functions/        encrypted sync endpoint (Netlify Blobs)
+electron/                 desktop app main process (Electron)
+build/                    installer icon for electron-builder
 android/                  Capacitor Android project
 assets/                   source icon and splash artwork
 docs/                     screenshots
 tests/                    week, reminder, widget, sync, encryption, and function tests
-.github/workflows/        APK build and release automation
+.github/workflows/        APK and desktop build and release automation
 ```
 
 ## Customizing
@@ -378,6 +448,9 @@ tests/                    week, reminder, widget, sync, encryption, and function
   you regenerate, remove the `android:inset="16.7%"` attributes so the orange
   background fills the whole icon.
 - **Colors** — the `:root` and `[data-theme="dark"]` blocks in `src/styles.css`.
+- **Desktop icon** — `build/icon.ico` (installer and EXE) and
+  `electron/icon.png` (window and taskbar). Both are generated from
+  `public/icon-512.png`; replace them together with the rest of the artwork.
 
 ## License
 
