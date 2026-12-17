@@ -250,7 +250,7 @@ only changes when you publish a new GitHub release.
 The Android app is a [Capacitor](https://capacitorjs.com/) shell around the same
 web build, so the interface and data stay in sync.
 
-**Requirements:** Node 22+, JDK 21, and Android Studio (or the Android SDK).
+**Requirements:** Node 24+, JDK 21, and Android Studio (or the Android SDK).
 Gradle downloads a matching JDK 21 automatically when one is missing (the
 Foojay resolver is configured in `android/settings.gradle`), so the newer JDK
 bundled with Android Studio is fine.
@@ -290,7 +290,7 @@ Without it, the sync panel asks for the site URL once.
 ## Build the desktop app
 
 The Windows app is an [Electron](https://www.electronjs.org/) window around the
-same web build. It needs Node 22+ and nothing else — Electron and
+same web build. It needs Node 24+ and nothing else — Electron and
 electron-builder are in `devDependencies`.
 
 ```bash
