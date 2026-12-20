@@ -17,6 +17,8 @@
   --toast-hover: rgba(255, 255, 255, 0.1);
   --shadow: 0 28px 80px rgba(24, 24, 26, 0.09),
     0 2px 8px rgba(24, 24, 26, 0.04);
+  --card-shadow: 0 1px 2px rgba(24, 24, 26, 0.04),
+    0 16px 36px -20px rgba(24, 24, 26, 0.22);
   --radius: 28px;
   color-scheme: light;
 }
@@ -38,6 +40,8 @@ html[data-theme="dark"] {
   --toast-accent: #c2410c;
   --toast-hover: rgba(24, 24, 26, 0.08);
   --shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 18px 40px -22px rgba(0, 0, 0, 0.65);
   color-scheme: dark;
 }
 
@@ -137,6 +141,11 @@ button {
   background: var(--bg);
 }
 
+/* The wordmark only appears in the desktop board layout. */
+.brand {
+  display: none;
+}
+
 .week-switcher {
   display: flex;
   align-items: center;
@@ -184,6 +193,11 @@ button {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   white-space: nowrap;
+}
+
+/* The spelled-out tally is only shown in the desktop board layout. */
+.tally-long {
+  display: none;
 }
 
 .icon-btn {
@@ -1315,6 +1329,411 @@ button {
 @keyframes sync-pulse {
   50% {
     opacity: 0.35;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop board                                                      */
+/* ------------------------------------------------------------------ */
+
+/* On a desktop-sized window the week becomes a board: all seven days sit
+   side by side as cards, each with its tasks and add box visible, so there
+   is nothing to expand and the whole week is editable at a glance. */
+@media (min-width: 1000px) {
+  .app {
+    --frame: 1440px;
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .sheet {
+    max-width: none;
+    min-height: 100dvh;
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .brand {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    margin-right: 6px;
+    padding-right: 20px;
+    color: var(--fg);
+    font-size: 19px;
+    font-weight: 900;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    border-right: 1px solid var(--hairline);
+  }
+
+  .brand::after {
+    width: 6px;
+    height: 6px;
+    content: "";
+    background: var(--accent);
+    border-radius: 50%;
+    transform: translateY(3px);
+  }
+
+  .topbar {
+    gap: 14px;
+    justify-content: flex-start;
+    padding: 14px max(32px, calc((100vw - var(--frame)) / 2 + 32px));
+    background: color-mix(in srgb, var(--page) 86%, transparent);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(16px) saturate(1.1);
+  }
+
+  .week-switcher {
+    gap: 6px;
+  }
+
+  .week-label {
+    min-width: 172px;
+    gap: 4px;
+  }
+
+  .week-range {
+    font-size: 12px;
+    letter-spacing: 0.1em;
+  }
+
+  .week-sub {
+    font-size: 9px;
+  }
+
+  .topbar-actions {
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .week-tally {
+    margin-right: 10px;
+    font-size: 12px;
+  }
+
+  .tally-short {
+    display: none;
+  }
+
+  .tally-long {
+    display: inline;
+  }
+
+  .today-btn {
+    padding: 9px 14px;
+    font-size: 10px;
+  }
+
+  .week-progress {
+    height: 2px;
+    background: transparent;
+  }
+
+  .days {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 16px;
+    width: 100%;
+    max-width: var(--frame);
+    margin: 0 auto;
+    padding: 24px 32px 28px;
+  }
+
+  .day,
+  .day:last-child {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    box-shadow: var(--card-shadow);
+    scroll-margin-top: 96px;
+    transition: border-color 0.18s ease;
+  }
+
+  .day.is-today {
+    border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  }
+
+  .day-toggle,
+  .day.is-open .day-toggle {
+    padding: 20px 20px 0;
+    cursor: default;
+  }
+
+  .day-toggle:hover .day-name {
+    transform: none;
+  }
+
+  .day-title-row {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .day-name {
+    font-size: clamp(1.45rem, 2.1vw, 1.95rem);
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+  }
+
+  .today-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .day-count {
+    margin-top: 1px;
+    font-size: 11px;
+  }
+
+  .day-panel,
+  .day.is-open .day-panel {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    transition: none;
+  }
+
+  .day-panel-inner {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: visible;
+  }
+
+  .day-body,
+  .day.is-open .day-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 4px 20px 18px;
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .day-meta {
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 12.5px;
+  }
+
+  .task-list {
+    gap: 0;
+    margin: 12px 0 16px;
+  }
+
+  .day-empty {
+    margin: 12px 0 16px;
+    font-size: 13.5px;
+  }
+
+  .task {
+    position: relative;
+    gap: 10px;
+    min-height: 32px;
+    margin: 0 -8px;
+    padding: 4px 8px;
+  }
+
+  .task:hover {
+    background: transparent;
+  }
+
+  .checkbox {
+    width: 18px;
+    height: 18px;
+    border-width: 1.6px;
+    border-radius: 4px;
+  }
+
+  .checkbox svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .task-title,
+  .task-edit {
+    font-size: 14.5px;
+    line-height: 1.4;
+  }
+
+  .task-origin {
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+  }
+
+  /* The row actions float over the end of the title when the row is hovered
+     or focused, so narrow columns keep their full width for the task text. */
+  .task-actions {
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    padding-left: 26px;
+    background: linear-gradient(90deg, transparent, var(--bg) 30%);
+    border-radius: 8px;
+    transform: translateY(-50%);
+  }
+
+  .add-task {
+    gap: 8px;
+    margin-top: auto;
+    padding: 9px 12px;
+    background: var(--page);
+    border: 1px solid transparent;
+    border-radius: 12px;
+  }
+
+  .add-task:focus-within {
+    background: var(--bg);
+    border-color: var(--accent);
+  }
+
+  .add-task > svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .add-task input {
+    font-size: 14.5px;
+  }
+
+  .day-actions {
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin-top: 10px;
+  }
+
+  .text-action {
+    padding: 6px 2px;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+
+  .app-footer {
+    width: 100%;
+    max-width: var(--frame);
+    margin: 0 auto;
+    padding: 14px 32px calc(14px + env(safe-area-inset-bottom));
+    font-size: 9.5px;
+  }
+
+  .sync-panel {
+    max-width: 480px;
+  }
+}
+
+/* A typical PC monitor fits the whole week in one row of seven columns.
+   1400px covers a 1920px screen at 125% scaling (1536 CSS px) and up. */
+@media (min-width: 1400px) {
+  .app {
+    --frame: 1920px;
+  }
+
+  .days {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .day,
+  .day:last-child {
+    border-radius: 20px;
+  }
+
+  .day-toggle,
+  .day.is-open .day-toggle {
+    padding: 18px 14px 0;
+  }
+
+  .day-title-row {
+    gap: 6px;
+  }
+
+  .day-name {
+    font-size: clamp(1.05rem, 1.12vw, 1.35rem);
+    letter-spacing: -0.04em;
+  }
+
+  .day-count {
+    padding-left: 4px;
+    font-size: 9.5px;
+  }
+
+  .day-body,
+  .day.is-open .day-body {
+    padding: 4px 14px 14px;
+  }
+
+  .day-meta {
+    gap: 4px 5px;
+    font-size: 10.5px;
+  }
+
+  .task {
+    gap: 8px;
+    min-height: 30px;
+    margin: 0 -6px;
+    padding: 3px 6px;
+  }
+
+  .checkbox {
+    width: 16px;
+    height: 16px;
+  }
+
+  .checkbox::before {
+    inset: -6px;
+  }
+
+  .task-title,
+  .task-edit {
+    font-size: 13px;
+  }
+
+  .task-origin {
+    font-size: 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .task-actions {
+    right: 0;
+    padding-left: 18px;
+  }
+
+  .task-action {
+    width: 24px;
+    height: 24px;
+  }
+
+  .add-task {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .add-task input {
+    font-size: 13px;
+  }
+
+  .day-actions {
+    gap: 2px 8px;
+  }
+
+  .text-action {
+    padding: 6px 0;
+    font-size: 8px;
+    letter-spacing: 0.05em;
   }
 }
 

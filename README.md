@@ -1,9 +1,10 @@
 # Weeklist
 
 A calm, weekly to-do list for Android, Windows, and the web. The whole week lives
-on one page: seven stacked days, one open at a time, with today marked by a small
-orange dot. Everything is stored on your device, and an optional encrypted sync
-keeps your laptop and phone on the same list — no account, no tracking.
+on one page: seven stacked days on a phone, one open at a time, and a full-width
+board of seven day cards on a PC screen, with today marked by a small orange dot.
+Everything is stored on your device, and an optional encrypted sync keeps your
+laptop and phone on the same list — no account, no tracking.
 
 Built from the design of the
 [Best Flutter UI Templates to-do screen](https://github.com/junaidjamel/Best-Flutter-UI-Templates/tree/main/lib/features/todo).
@@ -36,6 +37,11 @@ Weeklist for Windows is a real desktop app, not a browser tab: its own window,
 its own icon in the taskbar, and its tasks saved on the PC. It runs on Windows
 10 and 11 (64-bit).
 
+The window is laid out for a PC screen rather than a phone: all seven days open
+side by side as a board (seven columns in one row on a typical monitor, four on
+narrower windows), each with its tasks and add box ready without expanding
+anything.
+
 1. Download `Weeklist-Setup-<version>.exe` from the Releases page and run it.
 2. Windows SmartScreen may warn you because the installer is not code-signed.
    Choose **More info → Run anyway**.
@@ -52,14 +58,19 @@ same code on the other. Sync works out of the box against the default server, so
 no setup is needed beyond the code.
 
 <p align="center">
-  <img src="docs/screenshot-desktop.png" width="560" alt="Weeklist running as the Windows desktop app" />
+  <img src="docs/screenshot-desktop.png" width="860" alt="Weeklist running as the Windows desktop app, showing the week as a board of seven day columns" />
 </p>
 
 ## Features
 
 - **Weekly view** — Saturday to Friday, with previous/next week navigation and a
   "Today" jump.
-- **One day at a time** — tap a day header to expand it; tap again to collapse.
+- **One day at a time on phones** — tap a day header to expand it; tap again to
+  collapse.
+- **PC board layout** — in the Windows app and in any browser window 1000px or
+  wider, the week becomes a board of day cards: seven columns in one row on a
+  typical monitor (1400px and up), four columns below that, and every day is
+  open and editable at once. Phones keep the classic accordion.
 - **Tasks** — add, complete, rename, delete, or clear the whole day. Every
   destructive action can be undone from the toast.
 - **Automatic carry-over** — anything left unfinished moves to the next day
@@ -75,9 +86,10 @@ no setup is needed beyond the code.
 - **Home-screen widget (Android)** — a 4×2 widget listing the tasks still due
   today, including anything carried over from earlier days. It updates as soon
   as you change the list.
-- **Desktop app (Windows)** — the same list in its own window, with an installer
-  and a portable EXE, remembering its size and position. Tasks live in the app's
-  own profile folder, and sync pairs it with the phone the same way.
+- **Desktop app (Windows)** — the same list in its own window, using the PC
+  board layout, with an installer and a portable EXE, remembering its size and
+  position. Tasks live in the app's own profile folder, and sync pairs it with
+  the phone the same way.
 - **Light and dark** — follows the system on first run, then remembers your
   choice.
 - **Offline first** — the Android app bundles the whole UI; the web version
@@ -311,6 +323,11 @@ The desktop build has no service worker: assets ship inside the app and
 `localStorage` is stored in the app's profile folder
 (`%APPDATA%\Weeklist`). Window size and position are remembered in
 `window-state.json` in that folder.
+
+The window opens at 1280×860 (minimum 420×560) and can be maximised. The PC
+board layout switches on at 1000px wide, adds the wordmark and a spelled-out
+progress tally, and splits into seven columns from 1400px; below 1000px the app
+falls back to the phone-style accordion so a narrow window stays usable.
 
 The default sync server comes from `.env.desktop`:
 

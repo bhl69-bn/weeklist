@@ -16,6 +16,10 @@ export default function TopBar({
 
   return (
     <header className="topbar">
+      <span className="brand" aria-hidden="true">
+        Weeklist
+      </span>
+
       <div className="week-switcher">
         <button
           type="button"
@@ -45,7 +49,12 @@ export default function TopBar({
 
       <div className="topbar-actions">
         <span className="week-tally" aria-hidden="true">
-          {done}/{total}
+          <span className="tally-short">
+            {done}/{total}
+          </span>
+          <span className="tally-long">
+            {done} of {total} done
+          </span>
         </span>
 
         {offset !== 0 && (

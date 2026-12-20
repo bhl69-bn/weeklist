@@ -12,8 +12,8 @@ if (process.env.WEEKLIST_USER_DATA) {
   app.setPath("userData", process.env.WEEKLIST_USER_DATA);
 }
 
-const DEFAULT_WIDTH = 1060;
-const DEFAULT_HEIGHT = 820;
+const DEFAULT_WIDTH = 1280;
+const DEFAULT_HEIGHT = 860;
 
 let mainWindow = null;
 

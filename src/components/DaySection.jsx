@@ -8,6 +8,7 @@ import {
   relativeDay,
   weekdayName,
 } from "../lib/dates";
+import { useMediaQuery } from "../lib/useMediaQuery";
 
 export default function DaySection({
   day,
@@ -26,6 +27,9 @@ export default function DaySection({
   const [newTask, setNewTask] = useState("");
   const sectionRef = useRef(null);
   const inputRef = useRef(null);
+  // On a desktop screen the week is a board of seven open cards, so every
+  // panel is visible and interactive; narrow screens keep the accordion.
+  const board = useMediaQuery("(min-width: 1000px)");
 
   const dateKey = isoDate(day);
   const name = weekdayName(day);
@@ -82,26 +86,40 @@ export default function DaySection({
       aria-labelledby={`day-${dateKey}-title`}
     >
       <h2 id={`day-${dateKey}-title`} className="day-heading">
-        <button
-          type="button"
-          className="day-toggle"
-          aria-expanded={isExpanded}
-          aria-controls={`day-${dateKey}-panel`}
-          aria-label={`${name}${isToday ? ", today" : ""}, ${
-            total > 0 ? `${doneCount} of ${total} tasks done` : "no tasks"
-          }`}
-          onClick={onToggleExpand}
-        >
-          <span className="day-title-row">
-            <span className="day-name">{name}</span>
-            {isToday && <span className="today-dot" aria-hidden="true" />}
-            {total > 0 && (
-              <span className="day-count" aria-hidden="true">
-                {doneCount}/{total}
-              </span>
-            )}
-          </span>
-        </button>
+        {board ? (
+          <div className="day-toggle">
+            <span className="day-title-row">
+              <span className="day-name">{name}</span>
+              {isToday && <span className="today-dot" aria-hidden="true" />}
+              {total > 0 && (
+                <span className="day-count" aria-hidden="true">
+                  {doneCount}/{total}
+                </span>
+              )}
+            </span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="day-toggle"
+            aria-expanded={isExpanded}
+            aria-controls={`day-${dateKey}-panel`}
+            aria-label={`${name}${isToday ? ", today" : ""}, ${
+              total > 0 ? `${doneCount} of ${total} tasks done` : "no tasks"
+            }`}
+            onClick={onToggleExpand}
+          >
+            <span className="day-title-row">
+              <span className="day-name">{name}</span>
+              {isToday && <span className="today-dot" aria-hidden="true" />}
+              {total > 0 && (
+                <span className="day-count" aria-hidden="true">
+                  {doneCount}/{total}
+                </span>
+              )}
+            </span>
+          </button>
+        )}
       </h2>
 
       <div
@@ -109,7 +127,7 @@ export default function DaySection({
         className="day-panel"
         role="region"
         aria-labelledby={`day-${dateKey}-title`}
-        inert={!isExpanded}
+        inert={!board && !isExpanded}
       >
         <div className="day-panel-inner">
           <div className="day-body">
