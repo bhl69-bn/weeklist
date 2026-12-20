@@ -27,7 +27,7 @@ export default function DaySection({
   const [newTask, setNewTask] = useState("");
   const sectionRef = useRef(null);
   const inputRef = useRef(null);
-  // On a desktop screen the week is a board of seven open cards, so every
+  // On a desktop screen the week is a stack of open day lanes, so every
   // panel is visible and interactive; narrow screens keep the accordion.
   const board = useMediaQuery("(min-width: 1000px)");
 
@@ -72,6 +72,16 @@ export default function DaySection({
     inputRef.current?.focus();
   }
 
+  const meta = (
+    <p className="day-meta">
+      <span>{formatLongDate(day)}</span>
+      <span className="meta-dash" aria-hidden="true">
+        –
+      </span>
+      <span>{isToday ? formatClock(now) : relativeDay(day, now)}</span>
+    </p>
+  );
+
   return (
     <section
       ref={sectionRef}
@@ -80,25 +90,46 @@ export default function DaySection({
         isExpanded ? "is-open" : "",
         isToday ? "is-today" : "",
         isComplete ? "is-complete" : "",
+        board ? "is-lane" : "",
       ]
         .filter(Boolean)
         .join(" ")}
       aria-labelledby={`day-${dateKey}-title`}
     >
-      <h2 id={`day-${dateKey}-title`} className="day-heading">
-        {board ? (
-          <div className="day-toggle">
-            <span className="day-title-row">
-              <span className="day-name">{name}</span>
-              {isToday && <span className="today-dot" aria-hidden="true" />}
-              {total > 0 && (
-                <span className="day-count" aria-hidden="true">
-                  {doneCount}/{total}
-                </span>
-              )}
-            </span>
-          </div>
-        ) : (
+      {board ? (
+        <div className="day-lane-head">
+          <h2 id={`day-${dateKey}-title`} className="day-heading">
+            <div className="day-toggle">
+              <span className="day-title-row">
+                <span className="day-name">{name}</span>
+                {isToday && <span className="today-dot" aria-hidden="true" />}
+              </span>
+            </div>
+          </h2>
+          {meta}
+          {total > 0 && (
+            <div
+              className="day-progress"
+              role="progressbar"
+              aria-label={`${name} progress`}
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={doneCount}
+            >
+              <span className="day-progress-track" aria-hidden="true">
+                <span
+                  className="day-progress-fill"
+                  style={{ transform: `scaleX(${doneCount / total})` }}
+                />
+              </span>
+              <span className="day-progress-label">
+                {doneCount} of {total} done
+              </span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <h2 id={`day-${dateKey}-title`} className="day-heading">
           <button
             type="button"
             className="day-toggle"
@@ -119,8 +150,8 @@ export default function DaySection({
               )}
             </span>
           </button>
-        )}
-      </h2>
+        </h2>
+      )}
 
       <div
         id={`day-${dateKey}-panel`}
@@ -131,13 +162,7 @@ export default function DaySection({
       >
         <div className="day-panel-inner">
           <div className="day-body">
-            <p className="day-meta">
-              <span>{formatLongDate(day)}</span>
-              <span className="meta-dash" aria-hidden="true">
-                –
-              </span>
-              <span>{isToday ? formatClock(now) : relativeDay(day, now)}</span>
-            </p>
+            {!board && meta}
 
             {total > 0 ? (
               <ul className="task-list">
@@ -152,7 +177,7 @@ export default function DaySection({
                 ))}
               </ul>
             ) : (
-              <p className="day-empty">Nothing planned yet.</p>
+              !board && <p className="day-empty">Nothing planned yet.</p>
             )}
 
             <form className="add-task" onSubmit={submitTask}>
@@ -162,7 +187,9 @@ export default function DaySection({
                 type="text"
                 value={newTask}
                 onChange={(event) => setNewTask(event.target.value)}
-                placeholder="Add a new task..."
+                placeholder={
+                  board ? `Add a task for ${name}...` : "Add a new task..."
+                }
                 aria-label={`Add a task for ${name}`}
                 maxLength={160}
                 autoComplete="off"

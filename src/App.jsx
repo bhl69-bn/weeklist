@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import DaySection from "./components/DaySection";
 import RemindersPanel from "./components/RemindersPanel";
+import Sidebar from "./components/Sidebar";
 import SyncPanel from "./components/SyncPanel";
 import TopBar from "./components/TopBar";
 import Toast from "./components/Toast";
@@ -18,6 +19,7 @@ import {
   isoDate,
   parseISODate,
   rolloverTasks,
+  startOfWeek,
 } from "./lib/dates";
 import {
   REMINDERS_KEY,
@@ -246,6 +248,26 @@ export default function App() {
     }, 80);
   }, []);
 
+  // Clicking a date in the side calendar jumps to that date's week and
+  // scrolls its lane into view.
+  const pickDate = useCallback((iso) => {
+    const target = parseISODate(iso);
+    const offset = Math.round(
+      (startOfWeek(target) - startOfWeek(new Date())) / (7 * 86400000),
+    );
+    setWeekOffset(offset);
+    setExpanded(iso);
+    window.setTimeout(() => {
+      const day = document
+        .getElementById(`day-${iso}-title`)
+        ?.closest(".day");
+      day?.scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "center",
+      });
+    }, 100);
+  }, []);
+
   useEffect(() => {
     function onKeyDown(event) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
@@ -446,6 +468,25 @@ export default function App() {
   return (
     <div className="app">
       <div className="sheet">
+        <Sidebar
+          visible={visible}
+          days={days}
+          todayIso={todayIso}
+          theme={theme}
+          stats={stats}
+          syncStatus={sync.status}
+          syncError={sync.error}
+          syncLabel={SYNC_LABEL[sync.status] ?? "Sync"}
+          remindersOn={reminders.enabled}
+          reminderTime={formatReminderTime(reminders.time)}
+          onPickDate={pickDate}
+          onThemeChange={setTheme}
+          onOpenReminders={() => setRemindersOpen(true)}
+          onOpenSync={() => setSyncOpen(true)}
+          version={APP_VERSION}
+        />
+
+        <div className="main">
         <TopBar
           days={days}
           offset={weekOffset}
@@ -530,6 +571,7 @@ export default function App() {
             </button>
           </div>
         </footer>
+        </div>
       </div>
 
       <SyncPanel

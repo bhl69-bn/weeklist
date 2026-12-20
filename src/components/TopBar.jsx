@@ -70,7 +70,7 @@ export default function TopBar({
 
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn topbar-theme"
           onClick={onToggleTheme}
           aria-label={
             theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
