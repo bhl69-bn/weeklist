@@ -1,11 +1,11 @@
 # Weeklist
 
 A calm, weekly to-do list for Android, Windows, and the web. The whole week lives
-on one page: seven stacked days on a phone, one open at a time, and a calm PC
-workspace on a wide screen — a slim side panel with a month calendar, week
-progress and preferences beside seven open day lanes — with today marked by a
-small orange dot. Everything is stored on your device, and an optional encrypted
-sync keeps your laptop and phone on the same list — no account, no tracking.
+on one page: seven stacked days on a phone, one open at a time, and a quiet PC
+workspace on a wide screen — a list of the seven days on the left with one
+spacious day in focus on the right — with today marked by a small orange dot.
+Everything is stored on your device, and an optional encrypted sync keeps your
+laptop and phone on the same list — no account, no tracking.
 
 Built from the design of the
 [Best Flutter UI Templates to-do screen](https://github.com/junaidjamel/Best-Flutter-UI-Templates/tree/main/lib/features/todo).
@@ -38,13 +38,12 @@ Weeklist for Windows is a real desktop app, not a browser tab: its own window,
 its own icon in the taskbar, and its tasks saved on the PC. It runs on Windows
 10 and 11 (64-bit).
 
-The window is laid out for a PC screen rather than a phone. A slim side panel
-holds a month calendar for jumping to any date, this week's progress, the
-light/dark switch and the reminder and sync shortcuts. Beside it, the week runs
-down the page as seven open day lanes: each lane puts its big heading, date and
-progress on the left, with its tasks, add box and clear actions on the right.
-Empty days shrink to a slim line, so a whole week fits comfortably on screen and
-nothing has to be expanded.
+The window is laid out for a PC screen rather than a phone, and it keeps things
+simple: a quiet list of the seven days sits on the left, and the day you pick
+opens in focus on the right. One big heading, one task list, one add box, and a
+single progress line — no side panels, cards, or walls of controls. Clicking a
+day in the list switches the focus day; the footer still holds reminders, sync
+and your stored-on-this-device status.
 
 1. Download `Weeklist-Setup-<version>.exe` from the Releases page and run it.
 2. Windows SmartScreen may warn you because the installer is not code-signed.
@@ -62,7 +61,7 @@ same code on the other. Sync works out of the box against the default server, so
 no setup is needed beyond the code.
 
 <p align="center">
-  <img src="docs/screenshot-desktop.png" width="860" alt="Weeklist running as the Windows desktop app, with a side panel showing the month calendar beside the week's open day lanes" />
+  <img src="docs/screenshot-desktop.png" width="860" alt="Weeklist running as the Windows desktop app, with a quiet list of the seven days on the left and today's tasks in focus on the right" />
 </p>
 
 ## Features
@@ -71,11 +70,12 @@ no setup is needed beyond the code.
   "Today" jump.
 - **One day at a time on phones** — tap a day header to expand it; tap again to
   collapse.
-- **PC workspace** — in the Windows app and in any browser window 1000px or
-  wider, a sticky side panel (month calendar, week progress, appearance switch,
-  reminder and sync shortcuts) sits beside seven open day lanes. Tasks flow in a
-  responsive grid, edit/delete buttons appear on hover or focus, and every lane
-  is editable at once. Phones and narrow windows keep the classic accordion.
+- **Minimal PC workspace** — in the Windows app and in any browser window 1000px
+  or wider, the week becomes a quiet typographic index of seven days beside one
+  spacious focus day, with a big heading, a single task list, one add box and
+  one progress line. Edit and delete buttons appear on hover or focus, and the
+  whole week is one click away in the index. Phones and narrow windows keep the
+  classic accordion.
 - **Tasks** — add, complete, rename, delete, or clear the whole day. Every
   destructive action can be undone from the toast.
 - **Automatic carry-over** — anything left unfinished moves to the next day
@@ -83,7 +83,8 @@ no setup is needed beyond the code.
   showing the day they started, so nothing silently disappears.
 - **Live details** — today's time updates while the app is open; other days show
   "Tomorrow", "Yesterday", or how far away they are.
-- **Progress** — per-day counts and a thin week-progress bar.
+- **Progress** — a done/total count on each day in the index, a progress line for
+  the focus day, and a thin week-progress bar under the week bar.
 - **Reminders (optional)** — Weeklist checks once a day and nudges you about
   tasks that have been due for half a day and are still not done. Android
   reminders arrive even when the app is closed; in a browser they work while the
@@ -330,10 +331,10 @@ The desktop build has no service worker: assets ship inside the app and
 `window-state.json` in that folder.
 
 The window opens at 1280×860 (minimum 420×560) and can be maximised. The PC
-workspace switches on at 1000px wide: the side panel appears, the wordmark moves
-into it, the spelled-out tally shows in the week bar, and each day becomes an
-open lane (task cells and spacing widen again from 1200px). Below 1000px the app
-falls back to the phone-style accordion so a narrow window stays usable.
+workspace switches on at 1000px wide: the wordmark appears in the week bar, the
+spelled-out tally shows, and the days become a sticky week index beside one
+focus day (spacing widens again from 1200px). Below 1000px the app falls back to
+the phone-style accordion so a narrow window stays usable.
 
 The default sync server comes from `.env.desktop`:
 
@@ -440,7 +441,7 @@ task text. There are no analytics, ads, or third-party trackers.
 ```
 src/                      React app
   App.jsx                 week state, task actions, undo, shortcuts
-  components/             TopBar, Sidebar, DaySection, TaskRow, Toast, SyncPanel, RemindersPanel
+  components/             TopBar, WeekWorkspace, DaySection, TaskRow, Toast, SyncPanel, RemindersPanel
   lib/dates.js            local-date helpers and sample week
   lib/tasks.js            task merge, tombstones, sync metadata
   lib/sync.js             code format, encryption, sync HTTP client

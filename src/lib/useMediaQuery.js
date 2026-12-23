@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
 /**
- * Tracks a CSS media query in React. Used where the desktop board layout has
- * to change behaviour, not just styling: all seven day panels stay interactive
- * at once, so the accordion's `inert`/button semantics must be dropped.
+ * Tracks a CSS media query in React. Used where the layout has to change
+ * behaviour, not just styling: wide windows swap the accordion for the
+ * calm workspace, so the accordion's `inert`/button semantics are dropped.
  */
 export function useMediaQuery(query) {
   const read = () =>
@@ -20,7 +20,13 @@ export function useMediaQuery(query) {
 
     update();
     media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    // Some embedded windows update innerWidth before the media event fires;
+    // listening to resize keeps the React swap in step with the CSS breakpoint.
+    window.addEventListener("resize", update);
+    return () => {
+      media.removeEventListener("change", update);
+      window.removeEventListener("resize", update);
+    };
   }, [query]);
 
   return matches;

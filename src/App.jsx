@@ -8,10 +8,10 @@ import {
 } from "@phosphor-icons/react";
 import DaySection from "./components/DaySection";
 import RemindersPanel from "./components/RemindersPanel";
-import Sidebar from "./components/Sidebar";
 import SyncPanel from "./components/SyncPanel";
 import TopBar from "./components/TopBar";
 import Toast from "./components/Toast";
+import WeekWorkspace from "./components/WeekWorkspace";
 import {
   createSeedTasks,
   createTaskId,
@@ -19,7 +19,6 @@ import {
   isoDate,
   parseISODate,
   rolloverTasks,
-  startOfWeek,
 } from "./lib/dates";
 import {
   REMINDERS_KEY,
@@ -30,6 +29,7 @@ import {
 } from "./lib/reminders";
 import { defaultServer, readSyncLink, SYNC_KEY } from "./lib/sync";
 import { nextStamp, normalizeTasks, visibleTasks } from "./lib/tasks";
+import { useMediaQuery } from "./lib/useMediaQuery";
 import { useReminders } from "./lib/useReminders";
 import { useSync } from "./lib/useSync";
 import { syncWidget } from "./lib/widget";
@@ -99,6 +99,9 @@ export default function App() {
   );
   const sync = useSync(tasks, setTasks, syncConfig);
   const reminder = useReminders(tasks, reminders);
+  // Wide screens get the calm focus workspace; phones and narrow windows
+  // keep the seven-day accordion.
+  const desktop = useMediaQuery("(min-width: 1000px)");
 
   const visible = useMemo(() => visibleTasks(tasks), [tasks]);
 
@@ -226,10 +229,12 @@ export default function App() {
     if (nextOffset === 0) {
       setExpanded(isoDate(new Date()));
       window.setTimeout(() => {
-        document.querySelector(".day.is-today")?.scrollIntoView({
-          behavior,
-          block: "start",
-        });
+        const todaySection = document.querySelector(".day.is-today");
+        if (todaySection) {
+          todaySection.scrollIntoView({ behavior, block: "start" });
+        } else {
+          window.scrollTo({ top: 0, behavior });
+        }
       }, 100);
     } else {
       setExpanded(isoDate(getWeekDays(nextOffset)[0]));
@@ -238,34 +243,27 @@ export default function App() {
   }, [weekOffset]);
 
   const goToday = useCallback(() => {
+    const behavior = prefersReducedMotion() ? "auto" : "smooth";
     setWeekOffset(0);
     setExpanded(isoDate(new Date()));
     window.setTimeout(() => {
-      document.querySelector(".day.is-today")?.scrollIntoView({
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-        block: "start",
-      });
+      const todaySection = document.querySelector(".day.is-today");
+      if (todaySection) {
+        todaySection.scrollIntoView({ behavior, block: "start" });
+      } else {
+        window.scrollTo({ top: 0, behavior });
+      }
     }, 80);
   }, []);
 
-  // Clicking a date in the side calendar jumps to that date's week and
-  // scrolls its lane into view.
-  const pickDate = useCallback((iso) => {
-    const target = parseISODate(iso);
-    const offset = Math.round(
-      (startOfWeek(target) - startOfWeek(new Date())) / (7 * 86400000),
-    );
-    setWeekOffset(offset);
+  // Picking a day in the desktop week index brings that day into focus and
+  // returns to the top of the page so its heading is visible.
+  const selectDay = useCallback((iso) => {
     setExpanded(iso);
-    window.setTimeout(() => {
-      const day = document
-        .getElementById(`day-${iso}-title`)
-        ?.closest(".day");
-      day?.scrollIntoView({
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-        block: "center",
-      });
-    }, 100);
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
   }, []);
 
   useEffect(() => {
@@ -283,7 +281,10 @@ export default function App() {
       if (isTyping) return;
 
       if (event.key === "n" || event.key === "N") {
-        const input = document.querySelector(".day.is-open .add-task input");
+        const findInput = () =>
+          document.querySelector(".focus-day .add-task input") ??
+          document.querySelector(".day.is-open .add-task input");
+        const input = findInput();
         if (input) {
           event.preventDefault();
           input.focus();
@@ -295,7 +296,7 @@ export default function App() {
         setExpanded(target);
         event.preventDefault();
         window.setTimeout(() => {
-          document.querySelector(".day.is-open .add-task input")?.focus();
+          findInput()?.focus();
         }, 80);
         return;
       }
@@ -468,24 +469,6 @@ export default function App() {
   return (
     <div className="app">
       <div className="sheet">
-        <Sidebar
-          visible={visible}
-          days={days}
-          todayIso={todayIso}
-          theme={theme}
-          stats={stats}
-          syncStatus={sync.status}
-          syncError={sync.error}
-          syncLabel={SYNC_LABEL[sync.status] ?? "Sync"}
-          remindersOn={reminders.enabled}
-          reminderTime={formatReminderTime(reminders.time)}
-          onPickDate={pickDate}
-          onThemeChange={setTheme}
-          onOpenReminders={() => setRemindersOpen(true)}
-          onOpenSync={() => setSyncOpen(true)}
-          version={APP_VERSION}
-        />
-
         <div className="main">
         <TopBar
           days={days}
@@ -501,32 +484,49 @@ export default function App() {
           }
         />
 
-        <main className="days">
-          {days.map((day) => {
-            const dateKey = isoDate(day);
-            return (
-              <DaySection
-                key={dateKey}
-                day={day}
-                tasks={visible[dateKey] ?? []}
-                isToday={dateKey === todayIso}
-                isExpanded={expanded === dateKey}
-                now={now}
-                onToggleExpand={() =>
-                  setExpanded((current) =>
-                    current === dateKey ? null : dateKey,
-                  )
-                }
-                onAddTask={(title) => addTask(dateKey, title)}
-                onToggleTask={(id) => toggleTask(dateKey, id)}
-                onDeleteTask={(task) => deleteTask(dateKey, task)}
-                onRenameTask={(id, title) => renameTask(dateKey, id, title)}
-                onClearCompleted={() => clearCompleted(dateKey)}
-                onClearDay={() => clearDay(dateKey)}
-              />
-            );
-          })}
-        </main>
+        {desktop ? (
+          <WeekWorkspace
+            days={days}
+            visible={visible}
+            selectedIso={expanded}
+            todayIso={todayIso}
+            now={now}
+            onSelectDay={selectDay}
+            onAddTask={addTask}
+            onToggleTask={toggleTask}
+            onDeleteTask={deleteTask}
+            onRenameTask={renameTask}
+            onClearCompleted={clearCompleted}
+            onClearDay={clearDay}
+          />
+        ) : (
+          <main className="days">
+            {days.map((day) => {
+              const dateKey = isoDate(day);
+              return (
+                <DaySection
+                  key={dateKey}
+                  day={day}
+                  tasks={visible[dateKey] ?? []}
+                  isToday={dateKey === todayIso}
+                  isExpanded={expanded === dateKey}
+                  now={now}
+                  onToggleExpand={() =>
+                    setExpanded((current) =>
+                      current === dateKey ? null : dateKey,
+                    )
+                  }
+                  onAddTask={(title) => addTask(dateKey, title)}
+                  onToggleTask={(id) => toggleTask(dateKey, id)}
+                  onDeleteTask={(task) => deleteTask(dateKey, task)}
+                  onRenameTask={(id, title) => renameTask(dateKey, id, title)}
+                  onClearCompleted={() => clearCompleted(dateKey)}
+                  onClearDay={() => clearDay(dateKey)}
+                />
+              );
+            })}
+          </main>
+        )}
 
         <footer className="app-footer">
           <span className="app-version">

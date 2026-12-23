@@ -5,8 +5,8 @@
 // It loads dist-desktop/index.html in a hidden window with the same web
 // preferences the real app uses, checks that React rendered, checks that
 // localStorage survives a reload, and checks the responsive layout: the
-// desktop workspace (side panel + day lanes) on wide windows and the
-// accordion on narrow ones.
+// calm desktop workspace (week index + one day in focus) on wide windows
+// and the accordion on narrow ones.
 
 const { app, BrowserWindow } = require("electron");
 const fs = require("node:fs");
@@ -19,7 +19,7 @@ app.setPath("userData", profile);
 let failed = false;
 
 function check(label, ok, detail = "") {
-  console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? ` â€” ${detail}` : ""}`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? ` -- ${detail}` : ""}`);
   if (!ok) failed = true;
 }
 
@@ -33,6 +33,17 @@ async function waitForWidth(win, maxWidth) {
     if (width <= maxWidth) return;
     await wait(100);
   }
+}
+
+// Hidden windows can throttle media-query updates; wait until React has
+// swapped to the layout for the new width before asserting on it.
+async function waitFor(win, expression, timeout = 4000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await win.webContents.executeJavaScript(expression)) return true;
+    await wait(100);
+  }
+  return false;
 }
 
 app.whenReady().then(async () => {
@@ -55,7 +66,7 @@ app.whenReady().then(async () => {
 
     const info = await win.webContents.executeJavaScript(`({
       title: document.title,
-      days: document.querySelectorAll(".day").length,
+      indexDays: document.querySelectorAll(".index-day").length,
       theme: document.documentElement.dataset.theme,
       electron: navigator.userAgent.includes("Electron/"),
       origin: location.protocol,
@@ -63,7 +74,7 @@ app.whenReady().then(async () => {
 
     check("page loads from disk", info.origin === "file:");
     check("window title", info.title.startsWith("Weeklist"), info.title);
-    check("week rendered", info.days === 7, `${info.days} days`);
+    check("week rendered", info.indexDays === 7, `${info.indexDays} days`);
     check("desktop detected", info.electron === true);
     check("theme applied", info.theme === "light" || info.theme === "dark", info.theme);
 
@@ -76,7 +87,7 @@ app.whenReady().then(async () => {
     const after = await win.webContents.executeJavaScript(`({
       theme: document.documentElement.dataset.theme,
       stored: localStorage.getItem("weeklist.theme.v1"),
-      days: document.querySelectorAll(".day").length,
+      indexDays: document.querySelectorAll(".index-day").length,
     })`);
 
     check(
@@ -84,160 +95,183 @@ app.whenReady().then(async () => {
       after.stored === '"dark"' && after.theme === "dark",
       after.stored,
     );
-    check("UI still renders after reload", after.days === 7, `${after.days} days`);
+    check("UI still renders after reload", after.indexDays === 7, `${after.indexDays} days`);
 
-    // Desktop workspace: a side panel with the month calendar, week progress
-    // and preferences sits beside a stack of seven open day lanes.
+    // Desktop workspace: a quiet week index on the left and one spacious
+    // day in focus on the right. No side panel, day lanes, or mini calendar.
     const work = await win.webContents.executeJavaScript(`(() => {
-      const days = [...document.querySelectorAll(".day")];
-      const panels = days.map((day) => day.querySelector(".day-panel"));
-      const sidebar = document.querySelector(".sidebar");
-      const sideStyle = getComputedStyle(sidebar);
-      const tops = days.map((day) => Math.round(day.getBoundingClientRect().top));
+      const indexDays = [...document.querySelectorAll(".index-day")];
+      const selected = indexDays.filter((day) => day.classList.contains("is-selected"));
+      const workspace = document.querySelector(".workspace");
+      const legacy = [".sidebar", ".day", ".day-lane-head", ".day-progress", ".cal-day"]
+        .map((selector) => document.querySelectorAll(selector).length);
       return {
         width: innerWidth,
-        direction: getComputedStyle(document.querySelector(".days")).flexDirection,
-        tops,
-        inert: panels.filter((panel) => panel.inert).length,
-        visible: panels.filter((panel) => panel.getBoundingClientRect().height > 40).length,
-        toggles: [...document.querySelectorAll(".day-toggle")].map((el) => el.tagName),
-        laneHeads: document.querySelectorAll(".day-lane-head").length,
-        dayProgress: document.querySelectorAll(".day-progress").length,
-        sidebar: sideStyle.display,
-        sidebarPosition: sideStyle.position,
-        sideBrand: getComputedStyle(document.querySelector(".side-brand-mark")).display,
-        topBrand: getComputedStyle(document.querySelector(".topbar .brand")).display,
+        workspace: getComputedStyle(workspace).display,
+        columns: getComputedStyle(workspace).gridTemplateColumns.split(" ").length,
+        indexCount: indexDays.length,
+        indexSticky: getComputedStyle(document.querySelector(".week-index")).position,
+        selectedCount: selected.length,
+        selectedName: selected[0]?.querySelector(".index-day-name").textContent.trim(),
+        todayMarkers: document.querySelectorAll(".index-day.is-today").length,
+        focusTitle: document.querySelector(".focus-title").textContent.trim(),
+        focusTasks: document.querySelectorAll(".focus-day .task").length,
+        focusProgress: document.querySelector(".focus-progress-label")?.textContent ?? "",
+        addForms: document.querySelectorAll(".add-task").length,
+        legacy,
+        brand: getComputedStyle(document.querySelector(".topbar .brand")).display,
         themeBtn: getComputedStyle(document.querySelector(".topbar-theme")).display,
         footer: getComputedStyle(document.querySelector(".app-footer")).display,
-        calCells: document.querySelectorAll(".cal-day").length,
-        calWeek: document.querySelectorAll(".cal-day.is-week").length,
-        calToday: document.querySelectorAll(".cal-day.is-today").length,
         tallyLong: getComputedStyle(document.querySelector(".tally-long")).display,
         tallyShort: getComputedStyle(document.querySelector(".tally-short")).display,
       };
     })()`);
 
-    check("day lanes stack in one column at 1440px", work.direction === "column", work.direction);
-    check(
-      "seven day lanes are stacked top to bottom",
-      work.tops.length === 7 && work.tops.every((top, i) => i === 0 || top > work.tops[i - 1]),
-      work.tops.join(","),
-    );
-    check("lane panels are all interactive", work.inert === 0, `${work.inert} inert`);
-    check("lane panels are all visible", work.visible === 7, `${work.visible}/7`);
-    check("lane headings are static, not accordion buttons", work.toggles.every((tag) => tag === "DIV"), work.toggles.join(","));
-    check("every lane has a heading block and progress", work.laneHeads === 7 && work.dayProgress === 7, `${work.laneHeads}/${work.dayProgress}`);
-    check("side panel shown on desktop", work.sidebar === "flex" && work.sidebarPosition === "sticky", `${work.sidebar}/${work.sidebarPosition}`);
-    check("side panel wordmark visible", work.sideBrand !== "none", work.sideBrand);
-    check("top bar wordmark hidden (lives in side panel)", work.topBrand === "none", work.topBrand);
-    check("theme toggle moved to side panel on desktop", work.themeBtn === "none", work.themeBtn);
-    check("mobile footer hidden on desktop", work.footer === "none", work.footer);
-    check("mini calendar has six weeks of days", work.calCells === 42, `${work.calCells} cells`);
-    check("mini calendar marks this week and today", work.calWeek === 7 && work.calToday === 1, `${work.calWeek}/${work.calToday}`);
+    check("calm workspace is a two-column grid at 1440px", work.workspace === "grid" && work.columns === 2, `${work.workspace}/${work.columns}`);
+    check("week index lists all seven days", work.indexCount === 7, `${work.indexCount} days`);
+    check("week index stays sticky beside the focus day", work.indexSticky === "sticky", work.indexSticky);
+    check("one day is selected in the index and in focus", work.selectedCount === 1 && work.selectedName === work.focusTitle, `${work.selectedName} / ${work.focusTitle}`);
+    check("today is marked once in the index", work.todayMarkers === 1, `${work.todayMarkers} markers`);
+    check("today's tasks and progress are in focus", work.focusTasks === 3 && work.focusProgress === "0 of 3 done", `${work.focusTasks} tasks, ${work.focusProgress}`);
+    check("only one add-task box is on screen", work.addForms === 1, `${work.addForms} forms`);
+    check("old workspace chrome is gone", work.legacy.every((count) => count === 0), work.legacy.join(","));
+    check("top bar wordmark visible on desktop", work.brand !== "none", work.brand);
+    check("theme toggle visible in the top bar", work.themeBtn !== "none", work.themeBtn);
+    check("footer with reminders and sync stays available", work.footer === "flex", work.footer);
     check(
       "spelled-out tally shown on desktop",
       work.tallyLong === "inline" && work.tallyShort === "none",
       `${work.tallyLong}/${work.tallyShort}`,
     );
 
-    // Adding a task straight from the first lane updates the tally and the
-    // side panel's week progress.
+    // Adding a task from the focus day updates the task list and the tally.
     const added = await win.webContents.executeJavaScript(`(() => {
-      const form = document.querySelector(".day .add-task");
+      const form = document.querySelector(".focus-day .add-task");
       const input = form.querySelector("input");
-      const before = document.querySelectorAll(".day .task").length;
+      const before = document.querySelectorAll(".focus-day .task").length;
+      const beforeTotal = Number(document.querySelector(".tally-long").textContent.match(/of (\\d+)/)[1]);
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
       setter.call(input, "Plan the desktop week");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       form.requestSubmit();
       return new Promise((resolve) => setTimeout(() => resolve({
         before,
-        after: document.querySelectorAll(".day .task").length,
+        after: document.querySelectorAll(".focus-day .task").length,
+        titles: [...document.querySelectorAll(".focus-day .task-title")].map((el) => el.textContent),
+        beforeTotal,
         total: document.querySelector(".tally-long").textContent,
-        side: document.querySelector(".side-stat-value").textContent,
+        progress: document.querySelector(".focus-progress-label").textContent,
       }), 200));
     })()`);
 
     check(
-      "adding a task from a lane works",
-      added.after === added.before + 1 && /^\d+ of 24 done$/.test(added.total),
+      "adding a task from the focus day works",
+      added.after === added.before + 1 &&
+        added.titles.includes("Plan the desktop week") &&
+        added.total === `${added.total.split(" ")[0]} of ${added.beforeTotal + 1} done`,
       `${added.before}->${added.after}, ${added.total}`,
     );
     check(
-      "side panel progress follows the new total",
-      added.side === added.total,
-      `${added.side} / ${added.total}`,
+      "focus day progress follows the new total",
+      added.progress === `0 of ${added.after} done`,
+      added.progress,
     );
 
-    // The side panel's appearance switch changes the theme.
+    // The top bar theme button toggles light and dark on desktop.
     const theme = await win.webContents.executeJavaScript(`(async () => {
-      const buttons = [...document.querySelectorAll(".seg-btn")];
-      const light = buttons.find((b) => b.textContent.includes("Light"));
-      const dark = buttons.find((b) => b.textContent.includes("Dark"));
-      light.click();
-      await new Promise((r) => setTimeout(r, 120));
-      const afterLight = document.documentElement.dataset.theme;
-      dark.click();
-      await new Promise((r) => setTimeout(r, 120));
-      const afterDark = document.documentElement.dataset.theme;
-      const darkActive = dark.getAttribute("aria-pressed");
-      return { afterLight, afterDark, darkActive };
+      const button = document.querySelector(".topbar-theme");
+      const before = document.documentElement.dataset.theme;
+      button.click();
+      await new Promise((r) => setTimeout(r, 160));
+      const afterOne = document.documentElement.dataset.theme;
+      button.click();
+      await new Promise((r) => setTimeout(r, 160));
+      const afterTwo = document.documentElement.dataset.theme;
+      return { before, afterOne, afterTwo };
     })()`);
 
     check(
-      "appearance switch in the side panel toggles the theme",
-      theme.afterLight === "light" && theme.afterDark === "dark" && theme.darkActive === "true",
+      "top bar theme toggle switches light and dark",
+      theme.before === "dark" && theme.afterOne === "light" && theme.afterTwo === "dark",
       JSON.stringify(theme),
     );
 
-    // Jump to the next week from the week bar, then back via the side
-    // calendar's today cell.
-    const jump = await win.webContents.executeJavaScript(`(async () => {
-      const buttons = document.querySelectorAll(".week-switcher .icon-btn");
-      const month = document.querySelector(".cal-month").textContent;
-      document.querySelectorAll(".cal-head .cal-btn")[0].click();
-      await new Promise((r) => setTimeout(r, 120));
-      const prevMonth = document.querySelector(".cal-month").textContent;
-      document.querySelectorAll(".cal-head .cal-btn")[1].click();
-      await new Promise((r) => setTimeout(r, 120));
-      buttons[buttons.length - 1].click();
-      await new Promise((r) => setTimeout(r, 350));
-      const nextSub = document.querySelector(".week-sub").textContent;
-      const nextTasks = document.querySelectorAll(".day .task").length;
-      document.querySelector(".cal-day.is-today").click();
-      await new Promise((r) => setTimeout(r, 600));
+    // Clicking another day in the index swaps the whole focus day.
+    const picked = await win.webContents.executeJavaScript(`(async () => {
+      const items = [...document.querySelectorAll(".index-day")];
+      const other = items.find((item) => !item.classList.contains("is-selected"));
+      const otherName = other.querySelector(".index-day-name").textContent.trim();
+      other.click();
+      await new Promise((r) => setTimeout(r, 200));
+      const selected = [...document.querySelectorAll(".index-day.is-selected")];
       return {
-        month,
-        prevMonth,
-        nextSub,
-        nextTasks,
-        backSub: document.querySelector(".week-sub").textContent,
-        backTasks: document.querySelectorAll(".day .task").length,
+        otherName,
+        title: document.querySelector(".focus-title").textContent.trim(),
+        selectedCount: selected.length,
+        selectedName: selected[0]?.querySelector(".index-day-name").textContent.trim(),
+        placeholder: document.querySelector(".focus-day .add-task input").placeholder,
       };
     })()`);
 
     check(
-      "mini calendar arrows browse months",
-      jump.prevMonth !== jump.month && /^[A-Z][a-z]+ \d{4}$/.test(jump.prevMonth),
-      `${jump.month} -> ${jump.prevMonth}`,
-    );
-    check(
-      "next week shows seven empty, editable lanes",
-      jump.nextSub === "Next week" && jump.nextTasks === 0,
-      `${jump.nextSub}, ${jump.nextTasks} tasks`,
-    );
-    check(
-      "clicking today in the mini calendar returns to this week",
-      jump.backSub === "This week" && jump.backTasks >= 23,
-      `${jump.backSub}, ${jump.backTasks} tasks`,
+      "clicking an index day brings it into focus",
+      picked.title === picked.otherName &&
+        picked.selectedCount === 1 &&
+        picked.selectedName === picked.otherName &&
+        picked.placeholder === `Add a task for ${picked.otherName.charAt(0) + picked.otherName.slice(1).toLowerCase()}...`,
+      `${picked.otherName} -> ${picked.title}`,
     );
 
-    // The saved 1085px window still gets the workspace, with fewer task cells
-    // per row, and adding a task from a lane keeps working.
+    // Jump to the next week and come back with the Today button.
+    const jump = await win.webContents.executeJavaScript(`(async () => {
+      const buttons = document.querySelectorAll(".week-switcher .icon-btn");
+      buttons[1].click();
+      await new Promise((r) => setTimeout(r, 350));
+      const nextSub = document.querySelector(".week-sub").textContent;
+      const nextTitle = document.querySelector(".focus-title").textContent.trim();
+      const firstIndexName = document.querySelector(".index-day .index-day-name").textContent.trim();
+      const nextTasks = document.querySelectorAll(".focus-day .task").length;
+      const empty = document.querySelector(".focus-empty")?.textContent ?? "";
+      const todayBtn = document.querySelector(".today-btn");
+      todayBtn?.click();
+      await new Promise((r) => setTimeout(r, 600));
+      return {
+        nextSub,
+        nextTitle,
+        firstIndexName,
+        nextTasks,
+        empty,
+        hadTodayBtn: Boolean(todayBtn),
+        backSub: document.querySelector(".week-sub").textContent,
+        backTitle: document.querySelector(".focus-title").textContent.trim(),
+        backTasks: document.querySelectorAll(".focus-day .task").length,
+        todaySelected: document.querySelector(".index-day.is-today")?.classList.contains("is-selected"),
+      };
+    })()`);
+
+    check(
+      "next week opens an empty focus day on the first day",
+      jump.nextSub === "Next week" &&
+        jump.nextTasks === 0 &&
+        jump.nextTitle === jump.firstIndexName &&
+        jump.empty === "Nothing planned yet.",
+      `${jump.nextSub}, ${jump.nextTitle}, ${jump.nextTasks} tasks`,
+    );
+    check(
+      "Today button returns to this week's today",
+      jump.hadTodayBtn &&
+        jump.backSub === "This week" &&
+        jump.backTasks >= 3 &&
+        jump.todaySelected === true,
+      `${jump.backSub}, ${jump.backTitle}, ${jump.backTasks} tasks`,
+    );
+
+    // The saved 1085px window still gets the workspace, and adding a task
+    // from the focus day keeps working.
     win.setSize(1085, 816);
     await waitForWidth(win, 1085);
     const mid = await win.webContents.executeJavaScript(`(() => {
-      const form = document.querySelector(".day .add-task");
+      const form = document.querySelector(".focus-day .add-task");
       const input = form.querySelector("input");
       const before = Number(document.querySelector(".tally-long").textContent.match(/of (\\d+)/)[1]);
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -245,11 +279,11 @@ app.whenReady().then(async () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
       form.requestSubmit();
       return new Promise((resolve) => setTimeout(() => resolve({
-        direction: getComputedStyle(document.querySelector(".days")).flexDirection,
-        sidebar: getComputedStyle(document.querySelector(".sidebar")).display,
-        cells: [...document.querySelectorAll(".task-list")].map(
-          (list) => getComputedStyle(list).gridTemplateColumns.split(" ").length,
-        ),
+        width: innerWidth,
+        workspace: getComputedStyle(document.querySelector(".workspace")).display,
+        columns: getComputedStyle(document.querySelector(".workspace")).gridTemplateColumns.split(" ").length,
+        indexCount: document.querySelectorAll(".index-day").length,
+        sidebar: document.querySelector(".sidebar"),
         before,
         after: Number(document.querySelector(".tally-long").textContent.match(/of (\\d+)/)[1]),
       }), 200));
@@ -257,13 +291,8 @@ app.whenReady().then(async () => {
 
     check(
       "saved 1085px window still uses the workspace",
-      mid.direction === "column" && mid.sidebar === "flex",
-      `${mid.direction}/${mid.sidebar}`,
-    );
-    check(
-      "task cells wrap into at least two columns",
-      mid.cells.length === 7 && mid.cells.every((count) => count >= 2),
-      mid.cells.join(","),
+      mid.width <= 1085 && mid.workspace === "grid" && mid.columns === 2 && mid.indexCount === 7 && mid.sidebar === null,
+      `${mid.width}px ${mid.workspace}/${mid.columns}, ${mid.indexCount} days`,
     );
     check(
       "adding a task in the narrower workspace works",
@@ -274,16 +303,21 @@ app.whenReady().then(async () => {
     // Narrow window keeps the original accordion.
     win.setSize(600, 800);
     await waitForWidth(win, 600);
+    await waitFor(
+      win,
+      `document.querySelectorAll(".day").length === 7 && !document.querySelector(".workspace")`,
+    );
     const compact = await win.webContents.executeJavaScript(`(() => {
       const toggles = [...document.querySelectorAll(".day-toggle")];
       const closed = [...document.querySelectorAll(".day:not(.is-open) .day-panel")];
       return {
         width: innerWidth,
         matches: matchMedia("(min-width: 1000px)").matches,
+        workspace: document.querySelector(".workspace") !== null,
+        days: document.querySelectorAll(".day").length,
         toggles: toggles.map((el) => el.tagName),
         inert: closed.filter((panel) => panel.inert).length,
         closed: closed.length,
-        sidebar: getComputedStyle(document.querySelector(".sidebar")).display,
         brand: getComputedStyle(document.querySelector(".topbar .brand")).display,
         themeBtn: getComputedStyle(document.querySelector(".topbar-theme")).display,
         footer: getComputedStyle(document.querySelector(".app-footer")).display,
@@ -294,15 +328,17 @@ app.whenReady().then(async () => {
 
     check(
       "narrow window restores accordion buttons",
-      compact.toggles.every((tag) => tag === "BUTTON") && compact.closed === 6,
-      `${compact.toggles.join(",")} @ ${compact.width}px, mq=${compact.matches}`,
+      compact.workspace === false &&
+        compact.days === 7 &&
+        compact.toggles.every((tag) => tag === "BUTTON") &&
+        compact.closed === 6,
+      `${compact.toggles.join(",")} @ ${compact.width}px, mq=${compact.matches}, workspace=${compact.workspace}, days=${compact.days}, closed=${compact.closed}`,
     );
     check(
       "closed days are inert again",
       compact.inert === compact.closed,
       `${compact.inert}/${compact.closed}`,
     );
-    check("side panel hidden on narrow window", compact.sidebar === "none", compact.sidebar);
     check("top bar wordmark stays hidden", compact.brand === "none", compact.brand);
     check("top bar theme toggle restored", compact.themeBtn !== "none", compact.themeBtn);
     check("mobile footer restored", compact.footer === "flex", compact.footer);
